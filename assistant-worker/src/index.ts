@@ -104,9 +104,11 @@ async function callProvider(env: Env, provider: Provider, message: string, media
 
 
 type IncomingFile = { name?: string; mimeType?: string; size?: number; data?: string };
-async function extractAttachments(files: IncomingFile[]): Promise<{ text: string; media: { mimeType: string; data: string }[] }> {
+type OriginalAttachment = { name: string; mimeType: string; bytes: Uint8Array; ext: string };
+async function extractAttachments(files: IncomingFile[]): Promise<{ text: string; media: { mimeType: string; data: string }[]; originals: OriginalAttachment[] }> {
   const textParts: string[] = [];
   const media: { mimeType: string; data: string }[] = [];
+  const originals: OriginalAttachment[] = [];
   let total = 0;
   for (const file of files.slice(0, 10)) {
     const name = String(file.name || "file").slice(0, 180);
@@ -117,6 +119,7 @@ async function extractAttachments(files: IncomingFile[]): Promise<{ text: string
     total += bytes.byteLength;
     if (bytes.byteLength > 15 * 1024 * 1024 || total > 30 * 1024 * 1024) throw new Error("Dosya sınırı: dosya başına 15 MB, toplam 30 MB.");
     const ext = name.split(".").pop()?.toLowerCase() || "";
+    originals.push({ name, mimeType: mime, bytes, ext });
     const decode = () => new TextDecoder().decode(bytes);
     if (/^(text\/|application\/(json|xml))/.test(mime) || ["txt","csv","json","xml","md","log","html","htm","yaml","yml","ini","js","ts","kt","java","py","css","sql","rtf"].includes(ext)) {
       let value = decode();
@@ -174,7 +177,69 @@ async function extractAttachments(files: IncomingFile[]): Promise<{ text: string
     textParts.push("\n\n[" + name + ": " + mime + " türü çözümlenemedi. DOC/XLS/PPT eski biçimlerini DOCX/XLSX/PPTX olarak kaydedip yeniden yükleyin.]");
   }
   if (media.reduce((n,m)=>n + m.data.length,0) > 20 * 1024 * 1024) throw new Error("Görsel, PDF, ses ve video eklerinin toplamı AI aktarım sınırını aşıyor. Medya dosyalarının toplamını 15 MB altında tutun.");
-  return { text: textParts.join("\n"), media };
+  return { text: textParts.join("\n"), media, originals };
+}
+
+
+type EditChange = { find: string; replace: string };
+function xmlDecode(value: string): string {
+  return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+function xmlEncode(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+async function createEditedAttachment(env: Env, provider: Provider, instruction: string, source: OriginalAttachment): Promise<{ filename: string; mimeType: string; data: string; summary: string }> {
+  const ext = source.ext;
+  if (!["txt", "csv", "md", "json", "xml", "html", "htm", "docx"].includes(ext)) {
+    throw new Error("Bu dosya biçiminde orijinal biçimi koruyarak düzenleme henüz desteklenmiyor. Şimdilik DOCX ve metin tabanlı dosyalar destekleniyor.");
+  }
+  let sourceText = "";
+  let zip: JSZip | null = null;
+  let documentXml = "";
+  if (ext === "docx") {
+    zip = await JSZip.loadAsync(source.bytes);
+    documentXml = await zip.file("word/document.xml")?.async("text") || "";
+    if (!documentXml) throw new Error("Word belgesinin ana içerik bölümü okunamadı.");
+    sourceText = [...documentXml.matchAll(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)]
+      .map(m => [...m[0].matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(t => xmlDecode(t[1])).join(""))
+      .filter(Boolean).join("\n");
+  } else {
+    sourceText = new TextDecoder().decode(source.bytes);
+  }
+  if (!sourceText.trim()) throw new Error("Düzenlenecek metin bulunamadı.");
+  const prompt = `Kullanıcı bir dosyanın mevcut içeriğinde değişiklik istiyor. YALNIZCA açıkça istenen değişiklikleri belirle. Belgenin tamamını yeniden yazma. Dosyada bulunmayan metni uydurma. Çıktı yalnızca geçerli JSON olsun: {"changes":[{"find":"dosyada birebir bulunan kısa metin","replace":"yeni metin"}],"summary":"yapılan işlem"}. Değişiklik gerekmiyorsa changes boş olsun. find değeri dosya içeriğinde aynen bulunmalı.\nKullanıcı talimatı: ${instruction}\nDosya içeriği:\n${sourceText.slice(0, 45000)}`;
+  const raw = await callProvider(env, provider, prompt);
+  const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  const plan = JSON.parse(clean) as { changes?: EditChange[]; summary?: string };
+  const changes = Array.isArray(plan.changes) ? plan.changes.slice(0, 100) : [];
+  if (!changes.length) throw new Error("AI, dosyada uygulanabilir ve doğrulanabilir bir değişiklik bulamadı.");
+  if (ext === "docx" && zip) {
+    const paragraphs = documentXml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
+      let texts = [...paragraph.matchAll(/<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g)];
+      if (!texts.length) return paragraph;
+      let joined = texts.map(t => xmlDecode(t[2])).join("");
+      for (const change of changes) {
+        if (change.find && joined.includes(change.find)) joined = joined.replace(change.find, change.replace);
+      }
+      let first = true;
+      return paragraph.replace(/<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g, (_all, attrs = "") => {
+        if (first) { first = false; return `<w:t${attrs}>${xmlEncode(joined)}</w:t>`; }
+        return `<w:t${attrs}></w:t>`;
+      });
+    });
+    if (documentXml === paragraphs) throw new Error("İstenen metin Word belgesinde bulunamadı; orijinal dosya değiştirilmedi.");
+    zip.file("word/document.xml", paragraphs);
+    const out = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+    return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: plan.summary || "İstenen değişiklikler orijinal Word belgesine uygulandı." };
+  }
+  let updated = sourceText;
+  for (const change of changes) {
+    if (!change.find || !updated.includes(change.find)) continue;
+    updated = updated.replace(change.find, change.replace);
+  }
+  if (updated === sourceText) throw new Error("İstenen metin dosyada bulunamadı; orijinal dosya değiştirilmedi.");
+  const out = new TextEncoder().encode(updated);
+  return { filename: source.name, mimeType: source.mimeType || "text/plain", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: plan.summary || "İstenen değişiklikler uygulandı." };
 }
 
 type ManagedProfile = { id?: string; name?: string; endpoint?: string; model?: string; apiKey?: string };
@@ -231,6 +296,22 @@ export default {
       const parsedFiles = await extractAttachments(Array.isArray(body.attachments) ? body.attachments : []);
       message += parsedFiles.text;
       const media = parsedFiles.media;
+      const wantsEdit = /\\b(düzenle|düzelt|değiştir|güncelle|temizle|sil|ekle|biçimlendir|formatla|yeniden yaz)\\b/i.test(body.message || "");
+      if (wantsEdit && parsedFiles.originals.length === 1) {
+        const source = parsedFiles.originals[0];
+        const routeForEdit = chooseRoute(message);
+        const editProvider = (Object.keys(KEY_NAMES) as Provider[]).find(p => p === routeForEdit.provider && available(env, p))
+          || (Object.keys(KEY_NAMES) as Provider[]).find(p => available(env, p));
+        if (editProvider) {
+          const edited = await createEditedAttachment(env, editProvider, body.message || "", source);
+          return Response.json({
+            success: true, provider: editProvider, model: MODELS[editProvider],
+            answer: "Dosyanın düzenlenmiş sürümünü hazırladım. " + edited.summary,
+            files: [{ filename: edited.filename, mimeType: edited.mimeType, data: edited.data }],
+            routing: "file-edit"
+          }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+        }
+      }
       if (!message.trim() && media.length === 0) return Response.json({ success: false, error: "Mesaj veya dosya ekleyin." }, { status: 400, headers: cors });
 
       if (media.length > 0 && !available(env, "gemini")) {
