@@ -189,14 +189,63 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun showApiManager() {
-        val profiles = ApiConfigStore.get(this).toMutableList()
-        val labels = profiles.map { (if (it.enabled) "● " else "○ ") + it.name + " — " + it.model }.toTypedArray()
+        val profiles = ApiConfigStore.get(this)
+        if (profiles.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("API Yönetimi")
+                .setMessage("Henüz kayıtlı API yok. Yeni bir servis ekleyerek başlayabilirsin.")
+                .setPositiveButton("＋ Yeni API ekle") { _, _ -> editApiProfile(null) }
+                .setNegativeButton("Kapat", null)
+                .show()
+            return
+        }
+
+        val labels = profiles.map {
+            (if (it.enabled) "● " else "○ ") + it.name + "\n" + it.model + "  ·  " +
+                (android.net.Uri.parse(it.endpoint).host ?: it.endpoint)
+        }.toTypedArray()
+
         AlertDialog.Builder(this)
-            .setTitle("API Yönetimi")
-            .setMessage("Bir servisi seçerek etkinleştirebilir veya düzenleyebilirsin. Yeni servis eklemek için aşağıdaki seçeneği kullan.")
-            .setItems(labels) { _, which -> editApiProfile(profiles[which]) }
+            .setTitle("API Yönetimi (\${profiles.size})")
+            .setItems(labels) { _, which -> showApiDetails(profiles[which]) }
             .setNeutralButton("＋ Yeni API ekle") { _, _ -> editApiProfile(null) }
             .setPositiveButton("Kapat", null)
+            .show()
+    }
+
+    private fun showApiDetails(profile: ApiProfile) {
+        val status = if (profile.enabled) "Etkin" else "Devre dışı"
+        val message = "Servis adı: \${profile.name}\n" +
+            "Model: \${profile.model}\n" +
+            "API adresi: \${profile.endpoint}\n" +
+            "Durum: $status\n" +
+            "API anahtarı: •••••••• (şifreli saklanır)"
+        AlertDialog.Builder(this)
+            .setTitle(profile.name)
+            .setMessage(message)
+            .setNeutralButton("Düzenle") { _, _ -> editApiProfile(profile) }
+            .setNegativeButton(if (profile.enabled) "Devre dışı bırak" else "Etkinleştir") { _, _ ->
+                val updated = ApiConfigStore.get(this).map {
+                    if (it.id == profile.id) it.copy(enabled = !profile.enabled)
+                    else if (!profile.enabled) it.copy(enabled = false)
+                    else it
+                }
+                ApiConfigStore.save(this, updated)
+                appendToChat("API durumu güncellendi: \${profile.name} — \${if (profile.enabled) "devre dışı" else "etkin"}\n\n")
+                showApiManager()
+            }
+            .setPositiveButton("Sil") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("API silinsin mi?")
+                    .setMessage("\${profile.name} kaydı bu cihazdan silinecek. Bu işlem geri alınamaz.")
+                    .setNegativeButton("Vazgeç", null)
+                    .setPositiveButton("Sil") { _, _ ->
+                        ApiConfigStore.save(this, ApiConfigStore.get(this).filterNot { it.id == profile.id })
+                        appendToChat("API profili silindi: \${profile.name}\n\n")
+                        showApiManager()
+                    }
+                    .show()
+            }
             .show()
     }
 
@@ -208,43 +257,40 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             form.addView(edit, LinearLayout.LayoutParams(-1, -2))
             return edit
         }
-        val name = field("Servis adı (ör. Yeni AI)")
-        val endpoint = field("API adresi (tam chat/completions URL)", "https://api.openai.com/v1/chat/completions", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-        val model = field("Model adı (ör. gpt-4o-mini)")
-        val key = field("API anahtarı", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val name = field("Servis adı (ör. Yeni AI)", existing?.name.orEmpty())
+        val endpoint = field("API adresi (tam chat/completions URL)", existing?.endpoint ?: "https://api.openai.com/v1/chat/completions", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        val model = field("Model adı (ör. gpt-4o-mini)", existing?.model.orEmpty())
+        val key = field(if (existing == null) "API anahtarı" else "Yeni API anahtarı (değiştirmeyeceksen boş bırak)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val enabled = CheckBox(this).apply { text = "Bu servisi etkin kullan"; isChecked = existing?.enabled ?: true }
         form.addView(enabled)
-        existing?.let { name.setText(it.name); endpoint.setText(it.endpoint); model.setText(it.model); key.setText(it.apiKey) }
-        val dialog = AlertDialog.Builder(this).setTitle(if (existing == null) "Yeni API ekle" else "API düzenle")
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "Yeni API ekle" else "API düzenle")
             .setView(form)
             .setPositiveButton("Kaydet", null)
-            .setNegativeButton(if (existing == null) "İptal" else "Sil", null)
+            .setNegativeButton("İptal", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val n = name.text.toString().trim()
                 val url = endpoint.text.toString().trim()
                 val m = model.text.toString().trim()
-                val k = key.text.toString().trim()
-                if (n.isBlank() || m.isBlank() || k.isBlank() || !url.startsWith("https://") || !url.contains("/chat/completions")) {
-                    appendToChat("API kaydedilemedi: Ad, model, anahtar ve https:// ile başlayan tam /chat/completions adresi gerekli.\n\n")
+                val enteredKey = key.text.toString().trim()
+                val finalKey = enteredKey.ifBlank { existing?.apiKey.orEmpty() }
+                if (n.isBlank() || m.isBlank() || finalKey.isBlank() || !url.startsWith("https://") || !url.contains("/chat/completions")) {
+                    appendToChat("API kaydedilemedi: Ad, model, API anahtarı ve https:// ile başlayan tam /chat/completions adresi gerekli.\n\n")
                     return@setOnClickListener
                 }
                 val old = ApiConfigStore.get(this).toMutableList()
                 val id = existing?.id ?: java.util.UUID.randomUUID().toString()
-                val updated = ApiProfile(id, n, url, m, k, enabled.isChecked)
-                val merged = old.filterNot { it.id == id }.map { it.copy(enabled = if (enabled.isChecked) false else it.enabled) }.toMutableList()
+                val updated = ApiProfile(id, n, url, m, finalKey, enabled.isChecked)
+                val merged = old.filterNot { it.id == id }
+                    .map { it.copy(enabled = if (enabled.isChecked) false else it.enabled) }
+                    .toMutableList()
                 merged.add(updated)
                 ApiConfigStore.save(this, merged)
                 dialog.dismiss()
-                appendToChat("API profili kaydedildi: $n. Anahtar bu cihazda şifreli saklanır.\n\n")
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
-                if (existing != null) {
-                    ApiConfigStore.save(this, ApiConfigStore.get(this).filterNot { it.id == existing.id })
-                    appendToChat("API profili silindi: ${existing.name}\n\n")
-                }
-                dialog.dismiss()
+                appendToChat("API profili kaydedildi: $n. API anahtarı bu cihazda şifreli saklanır.\n\n")
             }
         }
         dialog.show()
