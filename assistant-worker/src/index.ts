@@ -1,7 +1,7 @@
 interface Env {
   GEMINI_API_KEY?: string;
   OPENAI_API_KEY?: string;
-  ANTHROPIC_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
   DEEPSEEK_API_KEY?: string;
   MISTRAL_API_KEY?: string;
   XAI_API_KEY?: string;
@@ -13,7 +13,7 @@ type Route = { provider: Provider; reason: string };
 const MODELS: Record<Provider, string> = {
   gemini: "gemini-3.5-flash-lite",
   openai: "gpt-5.5",
-  claude: "claude-sonnet-4-5",
+  claude: "anthropic/claude-sonnet-4.5",
   deepseek: "deepseek-flash",
   mistral: "mistral-large-latest",
   grok: "grok-4",
@@ -22,7 +22,7 @@ const MODELS: Record<Provider, string> = {
 const KEY_NAMES: Record<Provider, keyof Env> = {
   gemini: "GEMINI_API_KEY",
   openai: "OPENAI_API_KEY",
-  claude: "ANTHROPIC_API_KEY",
+  claude: "OPENROUTER_API_KEY",
   deepseek: "DEEPSEEK_API_KEY",
   mistral: "MISTRAL_API_KEY",
   grok: "XAI_API_KEY",
@@ -77,21 +77,8 @@ async function callProvider(env: Env, provider: Provider, message: string): Prom
     return answer;
   }
 
-  if (provider === "claude") {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model, max_tokens: 2048, system, messages: [{ role: "user", content: message }] }),
-      signal: AbortSignal.timeout(25000),
-    });
-    const data = await readJson(res);
-    if (!res.ok) throw new Error(data.error?.message || `Claude HTTP ${res.status}`);
-    const answer = data.content?.filter((p: any) => p.type === "text").map((p: any) => p.text).join("").trim();
-    if (!answer) throw new Error("Claude boş yanıt döndürdü.");
-    return answer;
-  }
-
-  const endpoints: Record<Exclude<Provider, "gemini" | "claude">, string> = {
+  const endpoints: Record<Exclude<Provider, "gemini">, string> = {
+    claude: "https://openrouter.ai/api/v1/chat/completions",
     openai: "https://api.openai.com/v1/chat/completions",
     deepseek: "https://api.deepseek.com/chat/completions",
     mistral: "https://api.mistral.ai/v1/chat/completions",
