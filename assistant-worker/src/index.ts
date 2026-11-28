@@ -1,3 +1,7 @@
+import JSZip from "jszip";
+import * as XLSX from "xlsx";
+import * as mammoth from "mammoth";
+
 interface Env {
   GEMINI_API_KEY?: string;
   OPENAI_API_KEY?: string;
@@ -57,7 +61,7 @@ async function readJson(response: Response): Promise<any> {
   try { return JSON.parse(raw); } catch { throw new Error(`Servis geçerli JSON döndürmedi (HTTP ${response.status}). ${raw.slice(0, 180)}`); }
 }
 
-async function callProvider(env: Env, provider: Provider, message: string): Promise<string> {
+async function callProvider(env: Env, provider: Provider, message: string, media: { mimeType: string; data: string }[] = []): Promise<string> {
   const key = env[KEY_NAMES[provider]];
   if (!key) throw new Error(`${provider} API anahtarı tanımlı değil.`);
   const model = MODELS[provider];
@@ -67,7 +71,7 @@ async function callProvider(env: Env, provider: Provider, message: string): Prom
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: message }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 2048 } }),
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: message }, ...media.map((m) => ({ inlineData: { mimeType: m.mimeType, data: m.data } }))] }], generationConfig: { temperature: 0.7, maxOutputTokens: 4096 } }),
       signal: AbortSignal.timeout(25000),
     });
     const data = await readJson(res);
@@ -87,7 +91,7 @@ async function callProvider(env: Env, provider: Provider, message: string): Prom
   const res = await fetch(endpoints[provider], {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
-    body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: message }], temperature: 0.7, max_tokens: 2048 }),
+    body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: media.length ? [{ type: "text", text: message }, ...media.map((m) => ({ type: "image_url", image_url: { url: "data:" + m.mimeType + ";base64," + m.data } }))] : message }], temperature: 0.7, max_tokens: 4096 }),
     signal: AbortSignal.timeout(25000),
   });
   const data = await readJson(res);
@@ -97,6 +101,81 @@ async function callProvider(env: Env, provider: Provider, message: string): Prom
   return answer.trim();
 }
 
+
+
+type IncomingFile = { name?: string; mimeType?: string; size?: number; data?: string };
+async function extractAttachments(files: IncomingFile[]): Promise<{ text: string; media: { mimeType: string; data: string }[] }> {
+  const textParts: string[] = [];
+  const media: { mimeType: string; data: string }[] = [];
+  let total = 0;
+  for (const file of files.slice(0, 10)) {
+    const name = String(file.name || "file").slice(0, 180);
+    const mime = String(file.mimeType || "application/octet-stream").toLowerCase();
+    const data = String(file.data || "");
+    if (!data || data.length > 21 * 1024 * 1024) throw new Error(name + ": dosya verisi eksik veya 15 MB sınırı aşıldı.");
+    const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+    total += bytes.byteLength;
+    if (bytes.byteLength > 15 * 1024 * 1024 || total > 30 * 1024 * 1024) throw new Error("Dosya sınırı: dosya başına 15 MB, toplam 30 MB.");
+    const ext = name.split(".").pop()?.toLowerCase() || "";
+    const decode = () => new TextDecoder().decode(bytes);
+    if (/^(text\/|application\/(json|xml))/.test(mime) || ["txt","csv","json","xml","md","log","html","htm","yaml","yml","ini","js","ts","kt","java","py","css","sql","rtf"].includes(ext)) {
+      let value = decode();
+      if (ext === "rtf") value = value.replace(/\\par[d]?/g,"\n").replace(/\\'[0-9a-f]{2}/gi," ").replace(/\\[a-z]+\d* ?/gi," ").replace(/[{}]/g," ");
+      textParts.push("\n\n--- " + name + " ---\n" + value.slice(0,100000));
+      continue;
+    }
+    if (ext === "docx") {
+      const result = await mammoth.extractRawText({ arrayBuffer: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer });
+      textParts.push("\n\n--- " + name + " ---\n" + result.value.slice(0,100000));
+      continue;
+    }
+    if (["xlsx","xls","ods"].includes(ext)) {
+      const book = XLSX.read(bytes, { type: "array" });
+      const chunks = book.SheetNames.map(sheet => "### " + sheet + "\n" + XLSX.utils.sheet_to_csv(book.Sheets[sheet]));
+      textParts.push("\n\n--- " + name + " ---\n" + chunks.join("\n").slice(0,100000));
+      continue;
+    }
+    if (ext === "pptx") {
+      const zip = await JSZip.loadAsync(bytes);
+      const slides = Object.keys(zip.files).filter(k => /^ppt\/slides\/slide\d+\.xml$/.test(k)).sort();
+      const lines: string[] = [];
+      for (const slide of slides) {
+        const xml = await zip.files[slide].async("text");
+        const parts = [...xml.matchAll(/<a:t>([\s\S]*?)<\/a:t>/g)].map(m => m[1].replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">"));
+        lines.push(parts.join(" "));
+      }
+      textParts.push("\n\n--- " + name + " ---\n" + lines.join("\n").slice(0,100000));
+      continue;
+    }
+    if (ext === "odt") {
+      const zip = await JSZip.loadAsync(bytes);
+      const xml = await zip.file("content.xml")?.async("text") || "";
+      textParts.push("\n\n--- " + name + " ---\n" + xml.replace(/<[^>]+>/g," ").replace(/\s+/g," ").slice(0,100000));
+      continue;
+    }
+    if (ext === "zip" || mime === "application/zip") {
+      const zip = await JSZip.loadAsync(bytes);
+      const entries = Object.values(zip.files).filter(entry => !entry.dir && /\.(txt|csv|json|xml|md|log|html?)$/i.test(entry.name)).slice(0,30);
+      const pieces: string[] = [];
+      for (const entry of entries) pieces.push("### " + entry.name + "\n" + (await entry.async("text")).slice(0,12000));
+      textParts.push("\n\n--- ZIP arşivi " + name + " ---\n" + (pieces.join("\n").slice(0,100000) || "Arşiv içinde okunabilir metin dosyası bulunamadı."));
+      continue;
+    }
+    if (["pdf","png","jpg","jpeg","webp","gif","bmp","heic","mp3","wav","m4a","aac","ogg","flac","mp4","mov","webm","mpeg","mpg"].includes(ext) ||
+        /^(image\/|audio\/|video\/|application\/pdf)/.test(mime)) {
+      let mediaType = mime;
+      if (mime === "application/octet-stream") {
+        const map: Record<string,string> = { pdf:"application/pdf", jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", webp:"image/webp", gif:"image/gif", mp3:"audio/mpeg", mp4:"video/mp4", mov:"video/quicktime", webm:"video/webm", wav:"audio/wav", m4a:"audio/mp4" };
+        mediaType = map[ext] || "application/octet-stream";
+      }
+      media.push({ mimeType: mediaType, data: data });
+      continue;
+    }
+    textParts.push("\n\n[" + name + ": " + mime + " türü çözümlenemedi. DOC/XLS/PPT eski biçimlerini DOCX/XLSX/PPTX olarak kaydedip yeniden yükleyin.]");
+  }
+  if (media.reduce((n,m)=>n + m.data.length,0) > 20 * 1024 * 1024) throw new Error("Görsel, PDF, ses ve video eklerinin toplamı AI aktarım sınırını aşıyor. Medya dosyalarının toplamını 15 MB altında tutun.");
+  return { text: textParts.join("\n"), media };
+}
 
 type ManagedProfile = { id?: string; name?: string; endpoint?: string; model?: string; apiKey?: string };
 
@@ -147,31 +226,15 @@ export default {
       return Response.json({ success: false, error: "Endpoint bulunamadı." }, { status: 404, headers: cors });
 
     try {
-      const body = await request.json() as { message?: string; provider?: string; apiProfiles?: ManagedProfile[]; attachments?: { name?: string; mimeType?: string; size?: number; data?: string }[] };
+      const body = await request.json() as { message?: string; provider?: string; apiProfiles?: ManagedProfile[]; attachments?: IncomingFile[] };
       let message = (body.message || "").trim();
-      const attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, 10) : [];
-      let totalBytes = 0;
-      const attachmentNotes: string[] = [];
-      for (const file of attachments) {
-        const name = String(file.name || "dosya").slice(0, 180);
-        const mime = String(file.mimeType || "application/octet-stream").toLowerCase();
-        const encoded = String(file.data || "");
-        if (!encoded || encoded.length > 6 * 1024 * 1024) throw new Error("Dosya verisi eksik veya dosya boyutu sınırı aşıldı.");
-        const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
-        totalBytes += bytes.byteLength;
-        if (bytes.byteLength > 4 * 1024 * 1024 || totalBytes > 10 * 1024 * 1024) throw new Error("Dosya sınırı aşıldı (dosya başına 4 MB, toplam 10 MB).");
-        if (/^(text\/|application\/(json|xml))/.test(mime) || /\.(txt|csv|json|xml|md|log|html?)$/i.test(name)) {
-          const text = new TextDecoder().decode(bytes).slice(0, 30000);
-          attachmentNotes.push("\n\n[Dosya: " + name + "]\n" + text);
-        } else {
-          attachmentNotes.push("\n[Ek dosya: " + name + ", tür: " + mime + ". Bu dosya alındı ancak bu sürümde içeriği metne dönüştürülmedi.]");
-        }
-      }
-      if (attachmentNotes.length) message += "\n\nEkli dosyalar:" + attachmentNotes.join("");
-      if (!message.trim()) return Response.json({ success: false, error: "Mesaj veya dosya ekleyin." }, { status: 400, headers: cors });
+      const parsedFiles = await extractAttachments(Array.isArray(body.attachments) ? body.attachments : []);
+      message += parsedFiles.text;
+      const media = parsedFiles.media;
+      if (!message.trim() && media.length === 0) return Response.json({ success: false, error: "Mesaj veya dosya ekleyin." }, { status: 400, headers: cors });
 
       const managed = Array.isArray(body.apiProfiles) ? body.apiProfiles.slice(0, 10).find((p) => p && p.apiKey && p.endpoint && p.model) : undefined;
-      if (managed) {
+      if (managed && media.length === 0) {
         try {
           const answer = await callManaged(managed, message);
           return Response.json({ success: true, provider: managed.name || "Özel API", model: managed.model, answer, routing: "managed" }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
@@ -181,8 +244,8 @@ export default {
       }
 
       const route = chooseRoute(message);
-      const requested = body.provider && body.provider !== "auto" && body.provider in KEY_NAMES
-        ? body.provider as Provider : route.provider;
+      const requested = media.length > 0 && available(env, "gemini") ? "gemini" : (body.provider && body.provider !== "auto" && body.provider in KEY_NAMES
+        ? body.provider as Provider : route.provider);
       const configured = fallbackOrder(requested).filter((p) => available(env, p));
       if (!configured.length) {
         return Response.json({ success: false, error: "Hiçbir yapay zekâ API anahtarı yapılandırılmamış.", requiredSecrets: Object.values(KEY_NAMES) }, { status: 503, headers: cors });
@@ -191,7 +254,7 @@ export default {
       const errors: string[] = [];
       for (const provider of configured) {
         try {
-          const answer = await callProvider(env, provider, message);
+          const answer = await callProvider(env, provider, message, media);
           return Response.json({
             success: true, provider, model: MODELS[provider], answer,
             routing: body.provider === "auto" || !body.provider ? "automatic" : "requested",
