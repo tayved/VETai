@@ -28,6 +28,9 @@ import android.speech.tts.TextToSpeech
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.widget.CheckBox
 import android.text.InputType
 import androidx.appcompat.app.AlertDialog
@@ -50,7 +53,6 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var lastAnswer = ""
     private var selectedAttachments = JSONArray()
     private val attachmentNames = mutableListOf<String>()
-    private val downloadSpans = mutableListOf<Triple<Int, Int, ClickableSpan>>()
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) attachFiles(uris) }
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoiceInput() else appendToChat("Mikrofon izni verilmedi.\n\n")
@@ -120,7 +122,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if ((userMessage.isEmpty() && selectedAttachments.length() == 0) || !binding.btnSend.isEnabled) return
         val outgoingAttachments = JSONArray(selectedAttachments.toString())
         val attachmentLabel = if (attachmentNames.isEmpty()) "" else "\nEklenen dosyalar:\n" + attachmentNames.joinToString("\n") { fileTypeIcon(it) + "  " + it }
-        appendToChat("Siz: $userMessage$attachmentLabel\n\n")
+        addChatBubble(userMessage + attachmentLabel, true)
         selectedAttachments = JSONArray()
         attachmentNames.clear()
         binding.tvAttachments.text = "Dosya seçilmedi"
@@ -156,7 +158,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (reason.isNotBlank()) append("\nSeçim nedeni: ").append(reason)
                 }
                 if (outputFiles != null && outputFiles.length() > 0) {
-                    appendToChat("VT AI — DOSYA İŞLEMİ TAMAMLANDI\\n")
+                    addChatBubble("VT AI — DOSYA İŞLEMİ TAMAMLANDI", false)
                     for (i in 0 until outputFiles.length()) {
                         val item = outputFiles.optJSONObject(i) ?: continue
                         val filename = item.optString("filename", "VT-AI-dosyasi")
@@ -166,7 +168,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                     appendToChat("\\n")
                 } else {
-                    appendToChat("$info\\n$answer\\n")
+                    addChatBubble("$info\n$answer", false)
                     val sources = result.optJSONArray("sources")
                     if (sources != null && sources.length() > 0) {
                         appendToChat("\\nKaynaklar:\\n")
@@ -430,15 +432,19 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
 
     private fun appendDownloadCard(filename: String, mimeType: String, base64: String) {
-        val label = "\n📄  $filename\n⬇  İndirmek için dokunun\n"
-        val start = chatHistory.length
-        chatHistory.append(label)
-        val clickSpan = object : ClickableSpan() {
-            override fun onClick(widget: View) {
+        val safeName = filename.replace("/", "_").replace("\\", "_")
+        chatHistory.append("VT AI: 📄 ").append(filename).append(" — İndirmek için dokunun\\n")
+        val card = TextView(this).apply {
+            text = "📄  $filename\\n⬇  İndirmek için dokunun"
+            textSize = 14f
+            setTextColor(Color.rgb(38, 83, 151))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = bubbleBackground(false)
+            isClickable = true
+            setOnClickListener {
                 lifecycleScope.launch {
                     try {
                         val bytes = Base64.decode(base64, Base64.DEFAULT)
-                        val safeName = filename.replace("/", "_").replace("\\", "_")
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             val values = ContentValues().apply {
                                 put(MediaStore.Downloads.DISPLAY_NAME, safeName)
@@ -457,33 +463,53 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             val target = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), safeName)
                             FileOutputStream(target).use { it.write(bytes) }
                         }
-                        appendToChat("Dosya telefona kaydedildi: İndirilenler/$safeName\n\n")
+                        appendToChat("Dosya telefona kaydedildi: İndirilenler/$safeName")
                     } catch (e: Exception) {
-                        appendToChat("Dosya indirilemedi: ${e.localizedMessage ?: "Bilinmeyen hata"}\n\n")
+                        appendToChat("Dosya indirilemedi: ${e.localizedMessage ?: "Bilinmeyen hata"}")
                     }
                 }
             }
         }
-        downloadSpans.add(Triple(start, start + label.length, clickSpan))
-        renderChatText()
+        addBubbleView(card, false)
+        binding.scrollView.post { binding.scrollView.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun bubbleBackground(isUser: Boolean): GradientDrawable = GradientDrawable().apply {
+        setColor(if (isUser) Color.rgb(224, 236, 255) else Color.WHITE)
+        cornerRadius = dp(18).toFloat()
+    }
+
+    private fun addBubbleView(message: TextView, isUser: Boolean) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (isUser) Gravity.END else Gravity.START
+            setPadding(dp(2), dp(4), dp(2), dp(4))
+        }
+        message.maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
+        row.addView(message)
+        binding.chatContainer.addView(row)
+    }
+
+    private fun addChatBubble(text: String, isUser: Boolean) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
+        chatHistory.append(if (isUser) "Siz: " else "VT AI: ").append(clean).append("\\n\\n")
+        val bubble = TextView(this).apply {
+            this.text = clean
+            textSize = 15f
+            setTextColor(Color.rgb(42, 49, 65))
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            background = bubbleBackground(isUser)
+        }
+        addBubbleView(bubble, isUser)
         binding.scrollView.post { binding.scrollView.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun appendToChat(text: String) {
-        chatHistory.append(text)
-        renderChatText()
-        binding.scrollView.post { binding.scrollView.fullScroll(View.FOCUS_DOWN) }
-    }
-
-    private fun renderChatText() {
-        val display = SpannableString(chatHistory.toString())
-        for ((start, end, span) in downloadSpans) {
-            if (start >= 0 && end <= display.length && start < end) {
-                display.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-        }
-        binding.tvChat.text = display
-        binding.tvChat.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        addChatBubble(text, false)
     }
 
     override fun onDestroy() {
