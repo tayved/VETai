@@ -97,6 +97,35 @@ async function callProvider(env: Env, provider: Provider, message: string): Prom
   return answer.trim();
 }
 
+
+type ManagedProfile = { id?: string; name?: string; endpoint?: string; model?: string; apiKey?: string };
+
+async function callManaged(profile: ManagedProfile, message: string): Promise<string> {
+  const endpoint = (profile.endpoint || "").trim();
+  const model = (profile.model || "").trim();
+  const key = (profile.apiKey || "").trim();
+  if (!endpoint.startsWith("https://") || !endpoint.includes("/chat/completions") || !model || !key)
+    throw new Error("API profili eksik veya geçersiz.");
+  const parsed = new URL(endpoint);
+  if (parsed.username || parsed.password || ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname) ||
+      /^(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)/.test(parsed.hostname))
+    throw new Error("Güvenlik nedeniyle bu API adresine izin verilmiyor.");
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
+    body: JSON.stringify({ model, messages: [
+      { role: "system", content: "Sen VT AI adlı Türkçe kişisel asistansın. Kullanıcı başka dil istemedikçe açık, doğru ve doğal Türkçe cevap ver. Emin olmadığın bilgiyi uydurma." },
+      { role: "user", content: message }
+    ], temperature: 0.7, max_tokens: 2048 }),
+    signal: AbortSignal.timeout(25000),
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error?.message || `Özel API HTTP ${res.status}`);
+  const answer = data.choices?.[0]?.message?.content;
+  if (typeof answer !== "string" || !answer.trim()) throw new Error("Özel API boş yanıt döndürdü.");
+  return answer.trim();
+}
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -118,11 +147,11 @@ export default {
       return Response.json({ success: false, error: "Endpoint bulunamadı." }, { status: 404, headers: cors });
 
     try {
-      const body = await request.json() as { message?: string; provider?: string };
+      const body = await request.json() as { message?: string; provider?: string; apiProfiles?: ManagedProfile[] };
       const message = (body.message || "").trim();
       if (!message) return Response.json({ success: false, error: "Mesaj boş olamaz." }, { status: 400, headers: cors });
 
-      const route = chooseRoute(message);
+      const managed = Array.isArray(body.apiProfiles) ? body.apiProfiles.slice(0, 10).find((p) => p && p.apiKey && p.endpoint && p.model) : undefined;\n      if (managed) {\n        try {\n          const answer = await callManaged(managed, message);\n          return Response.json({ success: true, provider: managed.name || "Özel API", model: managed.model, answer, routing: "managed" }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });\n        } catch (e) {\n          return Response.json({ success: false, error: "Uygulamada seçilen API yanıt veremedi.", details: e instanceof Error ? e.message : "Bilinmeyen hata" }, { status: 502, headers: cors });\n        }\n      }\n\n      const route = chooseRoute(message);
       const requested = body.provider && body.provider !== "auto" && body.provider in KEY_NAMES
         ? body.provider as Provider : route.provider;
       const configured = fallbackOrder(requested).filter((p) => available(env, p));
