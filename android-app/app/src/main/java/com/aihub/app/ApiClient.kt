@@ -4,6 +4,10 @@ import com.aihub.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import java.io.File
+import android.util.Base64
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -47,6 +51,43 @@ object ApiClient {
             response.body?.bytes() ?: ByteArray(0)
         }
     }
+    suspend fun processMediaAttachment(name: String, mimeType: String, encodedData: String, operation: String, options: JSONObject = JSONObject()): JSONObject = withContext(Dispatchers.IO) {
+        val bytes = Base64.decode(encodedData, Base64.DEFAULT)
+        val temp = File.createTempFile("vtai-upload-", ".bin")
+        try {
+            temp.writeBytes(bytes)
+            val mediaType = (mimeType.ifBlank { "application/octet-stream" }).toMediaType()
+            val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("operation", operation)
+                .addFormDataPart("options", options.toString())
+                .addFormDataPart("file", name, temp.asRequestBody(mediaType))
+                .build()
+            val request = Request.Builder().url("$baseUrl/media/process").post(multipart).build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.bytes() ?: ByteArray(0)
+                if (!response.isSuccessful) {
+                    val error = try { JSONObject(body.toString(Charsets.UTF_8)).optString("detail", "Medya işlemi başarısız (HTTP ${response.code}).") } catch (_: Exception) { "Medya işlemi başarısız (HTTP ${response.code})." }
+                    throw IOException(error)
+                }
+                val disposition = response.header("Content-Disposition").orEmpty()
+                val returnedName = Regex("""filename\*?=(?:UTF-8''|")?([^";]+)""", RegexOption.IGNORE_CASE).find(disposition)?.groupValues?.getOrNull(1)?.trim('"') ?: "VT-AI-duzenlenmis-dosya"
+                val contentType = response.header("Content-Type")?.substringBefore(";") ?: "application/octet-stream"
+                JSONObject().apply {
+                    put("success", true)
+                    put("answer", "Dosya medya motorunda işlendi.")
+                    put("files", JSONArray().put(JSONObject().apply {
+                        put("filename", java.net.URLDecoder.decode(returnedName, "UTF-8"))
+                        put("mimeType", contentType)
+                        put("data", Base64.encodeToString(body, Base64.NO_WRAP))
+                    }))
+                    put("routing", "media-engine")
+                }
+            }
+        } finally {
+            temp.delete()
+        }
+    }
+
     suspend fun chat(message: String, provider: String = "gemini", apiProfiles: JSONArray = JSONArray(), attachments: JSONArray = JSONArray()): JSONObject =
         post("/chat", JSONObject().apply { put("message", message); put("provider", provider); put("apiProfiles", apiProfiles); put("attachments", attachments) })
     suspend fun chat(messages: JSONArray): String {
