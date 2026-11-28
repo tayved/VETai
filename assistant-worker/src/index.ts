@@ -23,7 +23,7 @@ const MODELS: Record<Provider, string> = {
   claude: "anthropic/claude-sonnet-4.5",
   deepseek: "deepseek-flash",
   mistral: "mistral-large-latest",
-  grok: "grok-4",
+  grok: "grok-4.7",
 };
 
 const KEY_NAMES: Record<Provider, keyof Env> = {
@@ -359,7 +359,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     if (url.pathname === "/health" && request.method === "GET") {
       const configured = (Object.keys(KEY_NAMES) as Provider[]).filter((p) => available(env, p));
-      return Response.json({ success: true, service: "vt-ai-assistant-api", configuredProviders: configured }, { headers: cors });
+      return Response.json({ success: true, service: "vt-ai-assistant-api", configuredProviders: configured, mediaEngineConfigured: Boolean(env.MEDIA_ENGINE_URL && env.MEDIA_ENGINE_TOKEN) }, { headers: cors });
     }
     if (url.pathname === "/" && request.method === "GET") {
       return Response.json({ success: true, name: "VT AI Multi-Provider API", endpoint: "POST /chat", routing: "automatic" }, { headers: cors });
