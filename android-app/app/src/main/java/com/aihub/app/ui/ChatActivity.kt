@@ -10,7 +10,6 @@ import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
 import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.View
 import android.widget.EditText
@@ -33,7 +32,6 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var binding: ActivityChatBinding
     private val conversation = mutableListOf<Pair<String, String>>()
     private val chatHistory = StringBuilder()
-    private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var lastAnswer = ""
     private val selectedAttachments = JSONArray()
@@ -41,6 +39,14 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) attachFiles(uris) }
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoiceInput() else appendToChat("Mikrofon izni verilmedi.\n\n")
+    }
+    private val speechInputLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        binding.btnVoice.text = "🎙 Konuş"
+        if (result.resultCode == RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) { binding.etMessage.setText(spoken); sendMessage() }
+            else appendToChat("Konuşmanız anlaşılamadı. Lütfen tekrar deneyin.\n\n")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,66 +81,22 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun startVoiceInput() {
         try {
-            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                appendToChat("Bu cihazda konuşma tanıma hizmeti bulunamadı. Google uygulamasını veya Speech Services by Google uygulamasını güncelleyin.\\n\\n")
-                return
-            }
-            speechRecognizer?.cancel()
-            speechRecognizer?.destroy()
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            speechRecognizer?.setRecognitionListener(object : android.speech.RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { if (!isFinishing && !isDestroyed) binding.btnVoice.text = "Dinliyorum…" }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { if (!isFinishing && !isDestroyed) binding.btnVoice.text = "🎙 Konuş" }
-                override fun onError(error: Int) {
-                    if (isFinishing || isDestroyed) return
-                    binding.btnVoice.text = "🎙 Konuş"
-                    appendToChat("Sesli komut alınamadı: ${speechErrorMessage(error)} (Kod: $error)\\n\\n")
-                }
-                override fun onResults(results: Bundle?) {
-                    if (isFinishing || isDestroyed) return
-                    binding.btnVoice.text = "🎙 Konuş"
-                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    if (spoken.isNotBlank()) { binding.etMessage.setText(spoken); sendMessage() }
-                    else appendToChat("Konuşmanız anlaşılamadı. Lütfen tekrar deneyin.\\n\\n")
-                }
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "VT AI'ya söyleyin")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "VT AI asistanına söyleyin")
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             }
-            speechRecognizer?.startListening(intent)
+            binding.btnVoice.text = "Dinleme açılıyor…"
+            speechInputLauncher.launch(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            binding.btnVoice.text = "🎙 Konuş"
+            appendToChat("Bu cihazda konuşma tanıma uygulaması bulunamadı. Google uygulamasını veya Speech Services by Google uygulamasını yükleyip güncelleyin.\n\n")
         } catch (e: Exception) {
             binding.btnVoice.text = "🎙 Konuş"
-            appendToChat("Mikrofon başlatılamadı: ${e.localizedMessage ?: "Konuşma tanıma servisi yanıt vermedi"}. Cihazın mikrofon iznini ve Google konuşma hizmetini kontrol edin.\\n\\n")
-            try { speechRecognizer?.destroy() } catch (_: Exception) {}
-            speechRecognizer = null
+            appendToChat("Sesli komut başlatılamadı: " + (e.localizedMessage ?: "Bilinmeyen hata") + ". Mikrofon iznini kontrol edin.\n\n")
         }
-    }
-
-    private fun speechErrorMessage(error: Int): String = when (error) {
-        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "İnternet bağlantısı zaman aşımına uğradı"
-        SpeechRecognizer.ERROR_NETWORK -> "Konuşma tanıma için internet bağlantısı gerekli"
-        SpeechRecognizer.ERROR_AUDIO -> "Mikrofon sesine erişilemedi"
-        SpeechRecognizer.ERROR_SERVER -> "Konuşma tanıma sunucusu geçici hata verdi"
-        SpeechRecognizer.ERROR_CLIENT -> "Konuşma tanıma işlemi iptal edildi veya başlatılamadı"
-        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Konuşma duyulmadı"
-        SpeechRecognizer.ERROR_NO_MATCH -> "Söyledikleriniz anlaşılamadı"
-        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Konuşma tanıma servisi meşgul; birkaç saniye sonra deneyin"
-        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mikrofon izni verilmemiş"
-        SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "Çok sık deneme yapıldı; biraz bekleyin"
-        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "Konuşma tanıma sunucusunun bağlantısı kesildi"
-        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "Türkçe konuşma tanıma desteklenmiyor"
-        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Türkçe dil paketi kullanılamıyor; Google konuşma hizmetini güncelleyin"
-        else -> "Bilinmeyen konuşma tanıma hatası"
     }
 
     private fun sendMessage() {
@@ -223,28 +185,27 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun showApiManager() {
-        val profiles = ApiConfigStore.get(this)
-        if (profiles.isEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("API Yönetimi")
-                .setMessage("Henüz kayıtlı API yok. Yeni bir servis ekleyerek başlayabilirsin.")
-                .setPositiveButton("＋ Yeni API ekle") { _, _ -> editApiProfile(null) }
-                .setNegativeButton("Kapat", null)
-                .show()
-            return
+        lifecycleScope.launch {
+            val profiles = ApiConfigStore.get(this@ChatActivity)
+            var serverProviders = emptyList<String>()
+            var serverError: String? = null
+            try {
+                val health = JSONObject(ApiClient.get("/health"))
+                val configured = health.optJSONArray("configuredProviders")
+                if (configured != null) serverProviders = (0 until configured.length()).map { configured.optString(it) }
+            } catch (e: Exception) { serverError = e.localizedMessage ?: "Sunucu durumu alınamadı" }
+            val sections = mutableListOf<String>()
+            if (serverProviders.isNotEmpty()) {
+                sections += "CLOUDFLARE SUNUCUSUNDA KAYITLI SERVİSLER\n" + serverProviders.joinToString("\n") { "✓ " + it.uppercase() } + "\nBu anahtarlar Worker ortamında saklanır; uygulamada API anahtarı olarak görünmez."
+            } else if (serverError != null) sections += "Sunucu API durumu alınamadı: " + serverError
+            else sections += "Cloudflare sunucusunda yapılandırılmış API anahtarı bulunamadı."
+            if (profiles.isNotEmpty()) sections += "BU CİHAZDA KAYITLI ÖZEL API PROFİLLERİ\n" + profiles.joinToString("\n") { (if (it.enabled) "● " else "○ ") + it.name + " — " + it.model }
+            else sections += "Bu cihazda ayrıca kaydedilmiş özel API profili yok."
+            val labels = profiles.map { (if (it.enabled) "● " else "○ ") + it.name + "\n" + it.model + "  ·  " + (android.net.Uri.parse(it.endpoint).host ?: it.endpoint) }.toTypedArray()
+            val builder = AlertDialog.Builder(this@ChatActivity).setTitle("API Yönetimi").setMessage(sections.joinToString("\n\n")).setPositiveButton("＋ Yeni API ekle") { _, _ -> editApiProfile(null) }.setNegativeButton("Kapat", null)
+            if (profiles.isNotEmpty()) builder.setItems(labels) { _, which -> showApiDetails(profiles[which]) }
+            builder.show()
         }
-
-        val labels = profiles.map {
-            (if (it.enabled) "● " else "○ ") + it.name + "\n" + it.model + "  ·  " +
-                (android.net.Uri.parse(it.endpoint).host ?: it.endpoint)
-        }.toTypedArray()
-
-        AlertDialog.Builder(this)
-            .setTitle("API Yönetimi (${profiles.size})")
-            .setItems(labels) { _, which -> showApiDetails(profiles[which]) }
-            .setNeutralButton("＋ Yeni API ekle") { _, _ -> editApiProfile(null) }
-            .setPositiveButton("Kapat", null)
-            .show()
     }
 
     private fun showApiDetails(profile: ApiProfile) {
@@ -345,7 +306,6 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
-        speechRecognizer?.destroy()
         textToSpeech?.stop(); textToSpeech?.shutdown()
         super.onDestroy()
     }
