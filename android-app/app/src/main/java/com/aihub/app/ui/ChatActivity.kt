@@ -141,7 +141,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val userMessage = binding.etMessage.text?.toString()?.trim().orEmpty()
         if ((userMessage.isEmpty() && selectedAttachments.length() == 0) || !binding.btnSend.isEnabled) return
         val outgoingAttachments = JSONArray(selectedAttachments.toString())
-        val attachmentLabel = if (attachmentNames.isEmpty()) "" else "\nEkler: " + attachmentNames.joinToString(", ")
+        val attachmentLabel = if (attachmentNames.isEmpty()) "" else "\nEklenen dosyalar:\n" + attachmentNames.joinToString("\n") { "• " + it }
         appendToChat("Siz: $userMessage$attachmentLabel\n\n")
         selectedAttachments.clear()
         attachmentNames.clear()
@@ -194,6 +194,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             try {
                 var totalBytes = 0L
                 for (uri in uris) {
+                    if (attachmentNames.size >= 10) throw IllegalStateException("En fazla 10 dosya ekleyebilirsiniz.")
                     val name = queryFileName(uri) ?: "dosya"
                     val mime = contentResolver.getType(uri) ?: "application/octet-stream"
                     val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -207,7 +208,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     })
                     attachmentNames.add(name)
                 }
-                binding.tvAttachments.text = "${attachmentNames.size} dosya eklendi: " + attachmentNames.joinToString(", ")
+                binding.tvAttachments.text = "Eklenen dosyalar (${attachmentNames.size}):\n" + attachmentNames.joinToString("\n") { "• " + it }
             } catch (e: Exception) {
                 appendToChat("Dosya eklenemedi: ${e.message}\n\n")
             }
