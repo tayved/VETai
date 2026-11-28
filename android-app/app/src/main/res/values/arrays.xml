@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="voices">
+        <item>Türkçe</item>
+        <item>English</item>
+    </string-array>
+
+    <string-array name="file_types">
+        <item>Tüm dosyalar</item>
+        <item>PDF</item>
+        <item>Word</item>
+        <item>Excel</item>
+        <item>Metin</item>
+        <item>Görseller</item>
+        <item>Ses dosyaları</item>
+        <item>Video dosyaları</item>
+    </string-array>
+</resources>
