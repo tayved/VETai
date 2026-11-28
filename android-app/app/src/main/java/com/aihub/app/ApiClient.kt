@@ -27,11 +27,16 @@ object ApiClient {
         val request = Request.Builder().url("$root$path").post(body).build()
         client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
-            val result = try { JSONObject(raw) } catch (_: Exception) { throw IOException("Sunucudan geçersiz yanıt alındı (HTTP ${response.code}).") }
+            val result = try { JSONObject(raw) } catch (_: Exception) {
+                val preview = raw.replace(Regex("\\s+"), " ").take(700)
+                throw IOException("HTTP ${response.code} — Sunucu geçerli JSON döndürmedi. Yanıt: ${preview.ifBlank { "(boş yanıt)" }}")
+            }
             if (!response.isSuccessful || !result.optBoolean("success", true)) {
-                val detail = result.optString("details").takeIf { it.isNotBlank() && it != "null" }
-                val message = result.optString("error", result.optString("message", "İstek başarısız."))
-                throw IOException(if (detail != null) "$message\n$detail" else message)
+                val detailValue = result.opt("details")
+                val detail = detailValue?.toString()?.takeIf { it.isNotBlank() && it != "null" && it != "[]" }
+                val message = result.optString("error").ifBlank { result.optString("message", "İstek başarısız.") }
+                val status = "HTTP ${response.code}"
+                throw IOException(if (detail != null) "$status — $message\nAyrıntı: $detail" else "$status — $message")
             }
             result
         }
@@ -40,14 +45,20 @@ object ApiClient {
     suspend fun get(path: String): String = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("$baseUrl$path").get().build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Sunucu hatası: HTTP ${response.code}")
+            if (!response.isSuccessful) {
+                val detail = response.body?.string().orEmpty().replace(Regex("\\s+"), " ").take(500)
+                throw IOException("HTTP ${response.code} — ${detail.ifBlank { "Sunucu isteği reddetti." }}")
+            }
             response.body?.string() ?: ""
         }
     }
     suspend fun downloadBytes(path: String): ByteArray = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("$baseUrl$path").get().build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("İndirme başarısız: HTTP ${response.code}")
+            if (!response.isSuccessful) {
+                val detail = response.body?.string().orEmpty().replace(Regex("\\s+"), " ").take(500)
+                throw IOException("İndirme HTTP ${response.code} — ${detail.ifBlank { "Sunucu isteği reddetti." }}")
+            }
             response.body?.bytes() ?: ByteArray(0)
         }
     }
