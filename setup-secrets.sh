@@ -21,11 +21,11 @@ if [ -n "$OPENAI_KEY" ]; then
   echo "$OPENAI_KEY" | npx wrangler secret put OPENAI_API_KEY
 fi
 
-echo "  → ANTHROPIC_API_KEY (opsiyonel)"
+echo "  → OPENROUTER_API_KEY (opsiyonel)"
 echo -n "    Anahtarı girin: "
 read -r ANTHROPIC_KEY
 if [ -n "$ANTHROPIC_KEY" ]; then
-  echo "$ANTHROPIC_KEY" | npx wrangler secret put ANTHROPIC_API_KEY
+  echo "$ANTHROPIC_KEY" | npx wrangler secret put OPENROUTER_API_KEY
 fi
 
 # 2. SEARCH WORKER
@@ -64,11 +64,11 @@ if [ -n "$QA_OPENAI_KEY" ]; then
   echo "$QA_OPENAI_KEY" | npx wrangler secret put OPENAI_API_KEY
 fi
 
-echo "  → ANTHROPIC_API_KEY (opsiyonel)"
+echo "  → OPENROUTER_API_KEY (opsiyonel)"
 echo -n "    Anahtarı girin: "
 read -r QA_ANTHROPIC_KEY
 if [ -n "$QA_ANTHROPIC_KEY" ]; then
-  echo "$QA_ANTHROPIC_KEY" | npx wrangler secret put ANTHROPIC_API_KEY
+  echo "$QA_ANTHROPIC_KEY" | npx wrangler secret put OPENROUTER_API_KEY
 fi
 
 echo "  → GOOGLE_AI_API_KEY (opsiyonel)"
@@ -83,7 +83,7 @@ echo "✅ Tüm anahtarlar bağlandı!"
 
 # 4. VT AI ASSISTANT WORKER — sohbet sağlayıcıları
 cd "$(dirname "$0")/assistant-worker"
-for SECRET_NAME in GEMINI_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY DEEPSEEK_API_KEY MISTRAL_API_KEY XAI_API_KEY; do
+for SECRET_NAME in GEMINI_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY DEEPSEEK_API_KEY MISTRAL_API_KEY XAI_API_KEY; do
   echo ""
   echo "  → $SECRET_NAME (boş bırakılırsa atlanır)"
   read -r -s -p "    API anahtarını girin: " SECRET_VALUE
