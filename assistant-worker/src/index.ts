@@ -281,22 +281,61 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
   const changes = Array.isArray(plan.changes) ? plan.changes.slice(0, 100) : [];
   if (!changes.length) throw new Error("AI, dosyada uygulanabilir ve doğrulanabilir bir değişiklik bulamadı.");
   if (ext === "docx" && zip) {
-    const paragraphs = documentXml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
-      let texts = [...paragraph.matchAll(/<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g)];
-      if (!texts.length) return paragraph;
-      const originalJoined = texts.map(t => xmlDecode(t[2])).join("");
-      let joined = originalJoined;
+    let applied = 0;
+    const paragraphs = documentXml.replace(/<w:p(?:\\s[^>]*)?>[\\s\\S]*?<\\/w:p>/g, paragraph => {
+      let joined = [...paragraph.matchAll(/<w:t(\\s[^>]*)?>([\\s\\S]*?)<\\/w:t>/g)]
+        .map(t => xmlDecode(t[2])).join("");
+      if (!joined) return paragraph;
+      let changed = false;
       for (const change of changes) {
-        if (change.find && joined.includes(change.find)) joined = joined.replace(change.find, change.replace);
+        if (!change.find) continue;
+        let index = joined.indexOf(change.find);
+        let matchLength = change.find.length;
+        if (index < 0) {
+          const normalize = (value: string) => {
+            let result = "";
+            const positions: number[] = [];
+            let inWhitespace = false;
+            for (let i = 0; i < value.length; i++) {
+              const ch = value[i];
+              if (/\\s/.test(ch)) {
+                if (!inWhitespace) { result += " "; positions.push(i); }
+                inWhitespace = true;
+              } else {
+                result += ch; positions.push(i); inWhitespace = false;
+              }
+            }
+            return { result: result.trim(), positions };
+          };
+          const normalizedText = normalize(joined);
+          const normalizedFind = normalize(change.find).result;
+          const foundAt = normalizedText.result.indexOf(normalizedFind);
+          if (foundAt >= 0 && normalizedFind.length > 0) {
+            const startAt = normalizedText.positions[foundAt];
+            const lastAt = normalizedText.positions[foundAt + normalizedFind.length - 1];
+            if (startAt !== undefined && lastAt !== undefined) {
+              index = startAt;
+              matchLength = lastAt - startAt + 1;
+            }
+          }
+        }
+        if (index >= 0) {
+          joined = joined.slice(0, index) + change.replace + joined.slice(index + matchLength);
+          changed = true;
+          applied++;
+        }
       }
-      if (joined === originalJoined) return paragraph;
+      if (!changed) return paragraph;
       let first = true;
-      return paragraph.replace(/<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g, (_all, attrs = "") => {
-        if (first) { first = false; return `<w:t${attrs}>${xmlEncode(joined)}</w:t>`; }
-        return `<w:t${attrs}></w:t>`;
+      return paragraph.replace(/<w:t(\\s[^>]*)?>([\\s\\S]*?)<\\/w:t>/g, (_all, attrs = "") => {
+        if (first) {
+          first = false;
+          return "<w:t" + attrs + ">" + xmlEncode(joined) + "</w:t>";
+        }
+        return "<w:t" + attrs + "></w:t>";
       });
     });
-    if (documentXml === paragraphs) throw new Error("İstenen metin Word belgesinde bulunamadı; orijinal dosya değiştirilmedi.");
+    if (applied === 0) throw new Error("AI'nin bulduğu metin Word belgesindeki paragraf metniyle eşleşmedi. Metin farklı paragraflara bölünmüş olabilir; orijinal dosya değiştirilmedi.");
     zip.file("word/document.xml", paragraphs);
     const out = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
     return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: plan.summary || "İstenen değişiklikler orijinal Word belgesine uygulandı." };
