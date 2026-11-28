@@ -36,11 +36,11 @@ object ApiConfigStore {
         val cipher=Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,iv))
         return String(cipher.doFinal(data),Charsets.UTF_8)
     }
-    fun get(context:Context):List<ApiProfile> = try {
+    fun get(context:Context):List<ApiProfile> { return try {
         val raw=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getString(DATA,null) ?: return emptyList()
         val arr=JSONArray(decrypt(raw))
         (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { ApiProfile(it.optString("id"),it.optString("name"),it.optString("endpoint"),it.optString("model"),it.optString("apiKey"),it.optBoolean("enabled",true)) } }
-    } catch (_:Exception) { emptyList() }
+    } catch (_:Exception) { emptyList() } }
     fun save(context:Context,profiles:List<ApiProfile>) {
         val arr=JSONArray()
         profiles.forEach { p -> arr.put(JSONObject().apply { put("id",p.id);put("name",p.name);put("endpoint",p.endpoint);put("model",p.model);put("apiKey",p.apiKey);put("enabled",p.enabled) }) }
