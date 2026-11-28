@@ -77,8 +77,19 @@ object ApiClient {
             client.newCall(request).execute().use { response ->
                 val body = response.body?.bytes() ?: ByteArray(0)
                 if (!response.isSuccessful) {
-                    val error = try { JSONObject(body.toString(Charsets.UTF_8)).optString("detail", "Medya işlemi başarısız (HTTP ${response.code}).") } catch (_: Exception) { "Medya işlemi başarısız (HTTP ${response.code})." }
-                    throw IOException(error)
+                    val rawError = body.toString(Charsets.UTF_8).trim()
+                    val error = try {
+                        val json = JSONObject(rawError)
+                        val detail = json.optString("detail").ifBlank { json.optString("error") }
+                        val extra = json.opt("details")?.toString()?.takeIf { it.isNotBlank() && it != "null" && it != "[]" }
+                        buildString {
+                            append(detail.ifBlank { "Medya işlemi başarısız (HTTP ${response.code})." })
+                            if (extra != null) append("\\nAyrıntı: ").append(extra)
+                        }
+                    } catch (_: Exception) {
+                        rawError.replace(Regex("\\\\s+"), " ").take(700).ifBlank { "Medya işlemi başarısız (HTTP ${response.code})." }
+                    }
+                    throw IOException("HTTP ${response.code} — " + error)
                 }
                 val disposition = response.header("Content-Disposition").orEmpty()
                 val returnedName = Regex("""filename\*?=(?:UTF-8''|")?([^";]+)""", RegexOption.IGNORE_CASE).find(disposition)?.groupValues?.getOrNull(1)?.trim('"') ?: "VT-AI-duzenlenmis-dosya"
