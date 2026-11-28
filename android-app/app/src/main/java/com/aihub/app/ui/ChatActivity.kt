@@ -206,7 +206,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }.toTypedArray()
 
         AlertDialog.Builder(this)
-            .setTitle("API Yönetimi (\${profiles.size})")
+            .setTitle("API Yönetimi (${profiles.size})")
             .setItems(labels) { _, which -> showApiDetails(profiles[which]) }
             .setNeutralButton("＋ Yeni API ekle") { _, _ -> editApiProfile(null) }
             .setPositiveButton("Kapat", null)
@@ -215,9 +215,9 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun showApiDetails(profile: ApiProfile) {
         val status = if (profile.enabled) "Etkin" else "Devre dışı"
-        val message = "Servis adı: \${profile.name}\n" +
-            "Model: \${profile.model}\n" +
-            "API adresi: \${profile.endpoint}\n" +
+        val message = "Servis adı: ${profile.name}\n" +
+            "Model: ${profile.model}\n" +
+            "API adresi: ${profile.endpoint}\n" +
             "Durum: $status\n" +
             "API anahtarı: •••••••• (şifreli saklanır)"
         AlertDialog.Builder(this)
@@ -231,17 +231,17 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     else it
                 }
                 ApiConfigStore.save(this, updated)
-                appendToChat("API durumu güncellendi: \${profile.name} — \${if (profile.enabled) "devre dışı" else "etkin"}\n\n")
+                appendToChat("API durumu güncellendi: ${profile.name} — ${if (profile.enabled) "devre dışı" else "etkin"}\n\n")
                 showApiManager()
             }
             .setPositiveButton("Sil") { _, _ ->
                 AlertDialog.Builder(this)
                     .setTitle("API silinsin mi?")
-                    .setMessage("\${profile.name} kaydı bu cihazdan silinecek. Bu işlem geri alınamaz.")
+                    .setMessage("${profile.name} kaydı bu cihazdan silinecek. Bu işlem geri alınamaz.")
                     .setNegativeButton("Vazgeç", null)
                     .setPositiveButton("Sil") { _, _ ->
                         ApiConfigStore.save(this, ApiConfigStore.get(this).filterNot { it.id == profile.id })
-                        appendToChat("API profili silindi: \${profile.name}\n\n")
+                        appendToChat("API profili silindi: ${profile.name}\n\n")
                         showApiManager()
                     }
                     .show()
