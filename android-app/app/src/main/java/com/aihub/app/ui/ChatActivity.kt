@@ -147,17 +147,8 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (model.isNotBlank()) append(" / ").append(model)
                     if (reason.isNotBlank()) append("\nSeçim nedeni: ").append(reason)
                 }
-                appendToChat("$info\n$answer\n")
-                val sources = result.optJSONArray("sources")
-                if (sources != null && sources.length() > 0) {
-                    appendToChat("\nKaynaklar:\n")
-                    for (i in 0 until sources.length()) {
-                        val item = sources.optJSONObject(i) ?: continue
-                        appendToChat("• ${item.optString("title")} — ${item.optString("url")}\n")
-                    }
-                }
-                appendToChat("\n")
-                if (outputFiles != null) {
+                if (outputFiles != null && outputFiles.length() > 0) {
+                    appendToChat("VT AI — DOSYA İŞLEMİ TAMAMLANDI\\n")
                     for (i in 0 until outputFiles.length()) {
                         val item = outputFiles.optJSONObject(i) ?: continue
                         val filename = item.optString("filename", "VT-AI-dosyasi")
@@ -165,6 +156,18 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         val encoded = item.optString("data")
                         if (encoded.isNotBlank()) appendDownloadCard(filename, mimeType, encoded)
                     }
+                    appendToChat("\\n")
+                } else {
+                    appendToChat("$info\\n$answer\\n")
+                    val sources = result.optJSONArray("sources")
+                    if (sources != null && sources.length() > 0) {
+                        appendToChat("\\nKaynaklar:\\n")
+                        for (i in 0 until sources.length()) {
+                            val item = sources.optJSONObject(i) ?: continue
+                            appendToChat("• ${item.optString("title")} — ${item.optString("url")}\\n")
+                        }
+                    }
+                    appendToChat("\\n")
                 }
             } catch (e: Exception) {
                 appendToChat("Bağlantı/arama hatası: ${e.message ?: "Bilinmeyen hata"}\n\n")
