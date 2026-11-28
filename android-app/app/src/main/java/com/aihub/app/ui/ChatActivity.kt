@@ -346,46 +346,13 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val label = "\n📄  $filename\n⬇  İndirmek için dokunun\n"
         val start = chatHistory.length
         chatHistory.append(label)
-        val span = SpannableString(label)
-        span.setSpan(object : ClickableSpan() {
-            override fun onClick(widget: View) {
-                lifecycleScope.launch {
-                    try {
-                        val bytes = Base64.decode(base64, Base64.DEFAULT)
-                        val safeName = filename.replace(Regex("[\\\\/:*?\\"<>|]"), "_")
-                        val savedUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            val values = ContentValues().apply {
-                                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                                put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                                put(MediaStore.Downloads.IS_PENDING, 1)
-                            }
-                            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                                ?: throw IllegalStateException("İndirme dosyası oluşturulamadı.")
-                            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                                ?: throw IllegalStateException("Dosya kaydedilemedi.")
-                            val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-                            contentResolver.update(uri, done, null, null)
-                            uri
-                        } else {
-                            val target = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), safeName)
-                            FileOutputStream(target).use { it.write(bytes) }
-                            android.net.Uri.fromFile(target)
-                        }
-                        appendToChat("Dosya telefona kaydedildi: İndirilenler/$safeName\\n\\n")
-                    } catch (e: Exception) {
-                        appendToChat("Dosya indirilemedi: ${e.localizedMessage ?: "Bilinmeyen hata"}\\n\\n")
-                    }
-                }
-            }
-        }, 0, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val current = SpannableString(chatHistory.toString())
         current.setSpan(object : ClickableSpan() {
             override fun onClick(widget: View) {
                 lifecycleScope.launch {
                     try {
                         val bytes = Base64.decode(base64, Base64.DEFAULT)
-                        val safeName = filename.replace(Regex("[\\\\/:*?\\"<>|]"), "_")
+                        val safeName = filename.replace("/", "_").replace("\\", "_")
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             val values = ContentValues().apply {
                                 put(MediaStore.Downloads.DISPLAY_NAME, safeName)
@@ -397,14 +364,16 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 ?: throw IllegalStateException("İndirme dosyası oluşturulamadı.")
                             contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                                 ?: throw IllegalStateException("Dosya kaydedilemedi.")
-                            contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                            contentResolver.update(uri, ContentValues().apply {
+                                put(MediaStore.Downloads.IS_PENDING, 0)
+                            }, null, null)
                         } else {
                             val target = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), safeName)
                             FileOutputStream(target).use { it.write(bytes) }
                         }
-                        appendToChat("Dosya telefona kaydedildi: İndirilenler/$safeName\\n\\n")
+                        appendToChat("Dosya telefona kaydedildi: İndirilenler/$safeName\n\n")
                     } catch (e: Exception) {
-                        appendToChat("Dosya indirilemedi: ${e.localizedMessage ?: "Bilinmeyen hata"}\\n\\n")
+                        appendToChat("Dosya indirilemedi: \${e.localizedMessage ?: "Bilinmeyen hata"}\n\n")
                     }
                 }
             }
