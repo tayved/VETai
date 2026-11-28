@@ -4,5 +4,6 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-10-13",
   "compatibility_flags": ["nodejs_compat"],
+  "vars": { "MEDIA_ENGINE_URL": "https://vetai-40yn.onrender.com" },
   "observability": { "enabled": true }
 }
