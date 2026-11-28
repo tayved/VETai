@@ -80,3 +80,19 @@ fi
 
 echo ""
 echo "✅ Tüm anahtarlar bağlandı!"
+
+# 4. VT AI ASSISTANT WORKER — sohbet sağlayıcıları
+cd "$(dirname "$0")/assistant-worker"
+for SECRET_NAME in GEMINI_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY DEEPSEEK_API_KEY MISTRAL_API_KEY XAI_API_KEY; do
+  echo ""
+  echo "  → $SECRET_NAME (boş bırakılırsa atlanır)"
+  read -r -s -p "    API anahtarını girin: " SECRET_VALUE
+  echo ""
+  if [ -n "$SECRET_VALUE" ]; then
+    printf '%s' "$SECRET_VALUE" | npx wrangler secret put "$SECRET_NAME"
+  fi
+  unset SECRET_VALUE
+done
+
+echo ""
+echo "✅ Anahtar bağlama işlemi tamamlandı. Değerler terminalde gösterilmez."
