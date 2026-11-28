@@ -47,8 +47,8 @@ object ApiClient {
             response.body?.bytes() ?: ByteArray(0)
         }
     }
-    suspend fun chat(message: String, provider: String = "gemini"): JSONObject =
-        post("/chat", JSONObject().apply { put("message", message); put("provider", provider) })
+    suspend fun chat(message: String, provider: String = "gemini", apiProfiles: JSONArray = JSONArray()): JSONObject =
+        post("/chat", JSONObject().apply { put("message", message); put("provider", provider); put("apiProfiles", apiProfiles) })
     suspend fun chat(messages: JSONArray): String {
         val transcript = buildString {
             for (i in 0 until messages.length()) {
