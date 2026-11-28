@@ -1,99 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="16dp"
-    android:background="#F7F8FC">
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="VT AI"
-        android:textColor="#25345C"
-        android:textSize="26sp"
-        android:textStyle="bold"
-        android:gravity="center"
-        android:paddingTop="8dp"
-        android:paddingBottom="4dp" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Türkçe yapay zekâ asistanınız"
-        android:textColor="#70788C"
-        android:textSize="13sp"
-        android:gravity="center"
-        android:paddingBottom="12dp" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Akıllı model seçimi: OTOMATİK"
-        android:textColor="#3457A4"
-        android:textStyle="bold"
-        android:textSize="13sp"
-        android:gravity="center"
-        android:padding="10dp"
-        android:background="#E8EDFA"
-        android:layout_marginBottom="10dp" />
-
-    <ScrollView
-        android:id="@+id/scrollView"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:background="#FFFFFF"
-        android:padding="14dp">
-
-        <TextView
-            android:id="@+id/tvChat"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="#202638"
-            android:textSize="15sp"
-            android:lineSpacingExtra="5dp"
-            android:text="VT AI'ya hoş geldiniz!" />
-    </ScrollView>
-
-    <ProgressBar
-        android:id="@+id/progressBar"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:visibility="gone"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginTop="12dp">
-
-        <com.google.android.material.textfield.TextInputLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:hint="Mesajınızı yazın"
-            app:boxBackgroundMode="outline">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etMessage"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:inputType="textCapSentences|textMultiLine"
-                android:maxLines="4"
-                android:imeOptions="actionSend" />
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnSend"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:text="Gönder" />
-    </LinearLayout>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+ android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="16dp" android:background="#F7F8FC">
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="VT AI" android:textColor="#25345C" android:textSize="26sp" android:textStyle="bold" android:gravity="center" android:padding="8dp"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Türkçe yapay zekâ asistanınız" android:textColor="#70788C" android:textSize="13sp" android:gravity="center" android:paddingBottom="12dp"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sesli komut • Sesli yanıt • İnternet araması" android:textColor="#3457A4" android:textStyle="bold" android:textSize="13sp" android:gravity="center" android:padding="10dp" android:background="#E8EDFA" android:layout_marginBottom="10dp"/>
+ <ScrollView android:id="@+id/scrollView" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="#FFFFFF" android:padding="14dp">
+  <TextView android:id="@+id/tvChat" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#202638" android:textSize="15sp" android:lineSpacingExtra="5dp" android:text="VT AI'ya hoş geldiniz!"/>
+ </ScrollView>
+ <ProgressBar android:id="@+id/progressBar" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:visibility="gone" android:layout_margin="8dp"/>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="12dp">
+  <com.google.android.material.textfield.TextInputLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:hint="Mesajınızı yazın veya mikrofonu kullanın" app:boxBackgroundMode="outline">
+   <com.google.android.material.textfield.TextInputEditText android:id="@+id/etMessage" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textCapSentences|textMultiLine" android:maxLines="4" android:imeOptions="actionSend"/>
+  </com.google.android.material.textfield.TextInputLayout>
+  <com.google.android.material.button.MaterialButton android:id="@+id/btnSend" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="Gönder"/>
+ </LinearLayout>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center" android:layout_marginTop="6dp">
+  <com.google.android.material.button.MaterialButton android:id="@+id/btnVoice" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="🎙 Konuş"/>
+  <com.google.android.material.button.MaterialButton android:id="@+id/btnSpeak" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:text="🔊 Yanıtı Dinle"/>
+ </LinearLayout>
 </LinearLayout>
