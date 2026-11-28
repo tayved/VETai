@@ -4,6 +4,11 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.net.Uri
+import android.util.Base64
+import android.provider.OpenableColumns
+import org.json.JSONArray
+import org.json.JSONObject
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -31,6 +36,9 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var lastAnswer = ""
+    private val selectedAttachments = JSONArray()
+    private val attachmentNames = mutableListOf<String>()
+    private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) attachFiles(uris) }
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoiceInput() else appendToChat("Mikrofon izni verilmedi.\n\n")
     }
@@ -44,6 +52,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         appendToChat("VT AI'ya hoş geldiniz!\nSorunuzu yazabilir veya mikrofonla söyleyebilirsiniz. İnternet araması için 'İnternette ara: ...' deyin.\n\n")
         binding.btnSend.setOnClickListener { sendMessage() }
         binding.btnApiSettings.setOnClickListener { showApiManager() }
+        binding.btnAttach.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
         binding.btnVoice.setOnClickListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -97,8 +106,13 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun sendMessage() {
         val userMessage = binding.etMessage.text?.toString()?.trim().orEmpty()
-        if (userMessage.isEmpty() || !binding.btnSend.isEnabled) return
-        appendToChat("Siz: $userMessage\n\n")
+        if ((userMessage.isEmpty() && selectedAttachments.length() == 0) || !binding.btnSend.isEnabled) return
+        val outgoingAttachments = JSONArray(selectedAttachments.toString())
+        val attachmentLabel = if (attachmentNames.isEmpty()) "" else "\nEkler: " + attachmentNames.joinToString(", ")
+        appendToChat("Siz: $userMessage$attachmentLabel\n\n")
+        selectedAttachments.clear()
+        attachmentNames.clear()
+        binding.tvAttachments.text = "Dosya seçilmedi"
         binding.etMessage.text?.clear()
         binding.btnSend.isEnabled = false
         binding.progressBar.visibility = View.VISIBLE
@@ -109,7 +123,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 val prompt = if (context.isBlank()) userMessage else "Önceki konuşma:\n$context\n\nYeni kullanıcı mesajı: $userMessage"
                 val webQuery = extractWebQuery(userMessage)
-                val result = if (webQuery != null) ApiClient.searchAndSummarize(webQuery) else ApiClient.chat(prompt, "auto", ApiConfigStore.toJson(this@ChatActivity))
+                val result = if (webQuery != null) ApiClient.searchAndSummarize(webQuery) else ApiClient.chat(prompt, "auto", ApiConfigStore.toJson(this@ChatActivity), outgoingAttachments)
                 val answer = result.optString("answer").ifBlank { "Yanıt alınamadı." }
                 lastAnswer = answer
                 val provider = if (webQuery != null) "İNTERNET ARAMASI" else result.optString("provider", "otomatik")
@@ -140,6 +154,39 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+
+    private fun attachFiles(uris: List<Uri>) {
+        lifecycleScope.launch {
+            try {
+                var totalBytes = 0L
+                for (uri in uris) {
+                    val name = queryFileName(uri) ?: "dosya"
+                    val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("$name okunamadı.")
+                    totalBytes += bytes.size
+                    if (bytes.size > 4 * 1024 * 1024 || totalBytes > 10 * 1024 * 1024)
+                        throw IllegalStateException("Dosya sınırı aşıldı. Her dosya en fazla 4 MB, toplam 10 MB olabilir.")
+                    selectedAttachments.put(JSONObject().apply {
+                        put("name", name); put("mimeType", mime); put("size", bytes.size)
+                        put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                    })
+                    attachmentNames.add(name)
+                }
+                binding.tvAttachments.text = "${attachmentNames.size} dosya eklendi: " + attachmentNames.joinToString(", ")
+            } catch (e: Exception) {
+                appendToChat("Dosya eklenemedi: ${e.message}\n\n")
+            }
+        }
+    }
+
+    private fun queryFileName(uri: Uri): String? {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) return cursor.getString(0)
+        }
+        return uri.lastPathSegment
+    }
 
     private fun showApiManager() {
         val profiles = ApiConfigStore.get(this).toMutableList()
