@@ -10,6 +10,8 @@ interface Env {
   DEEPSEEK_API_KEY?: string;
   MISTRAL_API_KEY?: string;
   XAI_API_KEY?: string;
+  MEDIA_ENGINE_URL?: string;
+  MEDIA_ENGINE_TOKEN?: string;
 }
 
 type Provider = "gemini" | "openai" | "claude" | "deepseek" | "mistral" | "grok";
@@ -348,7 +350,7 @@ async function callManaged(profile: ManagedProfile, message: string): Promise<st
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
 export default {
@@ -361,6 +363,33 @@ export default {
     }
     if (url.pathname === "/" && request.method === "GET") {
       return Response.json({ success: true, name: "VT AI Multi-Provider API", endpoint: "POST /chat", routing: "automatic" }, { headers: cors });
+    }
+
+    // Render üzerinde çalışan medya motoruna güvenli geçiş.
+    if (url.pathname === "/media/process" && request.method === "POST") {
+      if (!env.MEDIA_ENGINE_URL || !env.MEDIA_ENGINE_TOKEN) {
+        return Response.json({ success: false, error: "Medya motoru bağlantısı yapılandırılmamış." }, { status: 503, headers: cors });
+      }
+      try {
+        const incoming = await request.formData();
+        const upstream = await fetch(env.MEDIA_ENGINE_URL.replace(/\\/+$/, "") + "/process", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${env.MEDIA_ENGINE_TOKEN}` },
+          body: incoming,
+        });
+        const headers = new Headers(cors);
+        const contentType = upstream.headers.get("Content-Type");
+        const disposition = upstream.headers.get("Content-Disposition");
+        if (contentType) headers.set("Content-Type", contentType);
+        if (disposition) headers.set("Content-Disposition", disposition);
+        return new Response(upstream.body, { status: upstream.status, headers });
+      } catch (error) {
+        return Response.json({
+          success: false,
+          error: "Medya sunucusuna bağlanılamadı.",
+          details: error instanceof Error ? error.message : "Bilinmeyen bağlantı hatası",
+        }, { status: 502, headers: cors });
+      }
     }
     if (url.pathname !== "/chat" || request.method !== "POST")
       return Response.json({ success: false, error: "Endpoint bulunamadı." }, { status: 404, headers: cors });
