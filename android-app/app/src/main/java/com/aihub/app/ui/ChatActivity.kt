@@ -134,7 +134,15 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 val prompt = if (context.isBlank()) userMessage else "Önceki konuşma:\n$context\n\nYeni kullanıcı mesajı: $userMessage"
                 val webQuery = extractWebQuery(userMessage)
-                val result = if (webQuery != null) ApiClient.searchAndSummarize(webQuery) else ApiClient.chat(prompt, "auto", ApiConfigStore.toJson(this@ChatActivity), outgoingAttachments)
+                val mediaEdit = detectMediaEdit(userMessage, outgoingAttachments)
+                val result = if (webQuery != null) ApiClient.searchAndSummarize(webQuery)
+                    else if (mediaEdit != null) {
+                        val item = outgoingAttachments.optJSONObject(0)!!
+                        ApiClient.processMediaAttachment(
+                            item.optString("name"), item.optString("mimeType"), item.optString("data"),
+                            mediaEdit.first, mediaEdit.second
+                        )
+                    } else ApiClient.chat(prompt, "auto", ApiConfigStore.toJson(this@ChatActivity), outgoingAttachments)
                 val answer = result.optString("answer").ifBlank { "Yanıt alınamadı." }
                 val outputFiles = result.optJSONArray("files")
                 lastAnswer = answer
@@ -328,6 +336,62 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
         dialog.show()
+    }
+
+    private fun detectMediaEdit(message: String, files: JSONArray): Pair<String, JSONObject>? {
+        if (files.length() != 1) return null
+        val item = files.optJSONObject(0) ?: return null
+        val name = item.optString("name").lowercase(Locale.ROOT)
+        val mime = item.optString("mimeType").lowercase(Locale.ROOT)
+        val isImage = mime.startsWith("image/") || name.matches(Regex(".*\\.(png|jpe?g|webp|bmp|tiff?)$"))
+        val isAudioVideo = mime.startsWith("audio/") || mime.startsWith("video/") ||
+            name.matches(Regex(".*\\.(mp3|wav|m4a|aac|ogg|flac|mp4|mov|webm|avi|mkv|mpeg|mpg)$"))
+        if (!isImage && !isAudioVideo) return null
+        val m = message.lowercase(Locale("tr", "TR"))
+        val options = JSONObject()
+        if (isImage) {
+            if (listOf("boyutlandır", "boyutunu değiştir", "küçült", "yeniden boyutlandır").any { m.contains(it) }) {
+                val dims = Regex("(\\d{2,5})\\s*[x×]\\s*(\\d{2,5})").find(m)
+                if (dims != null) {
+                    options.put("width", dims.groupValues[1].toInt())
+                    options.put("height", dims.groupValues[2].toInt())
+                } else {
+                    options.put("width", 1200); options.put("height", 1200)
+                }
+                return "resize_image" to options
+            }
+            if (listOf("formatını", "formatını değiştir", "png yap", "jpg yap", "jpeg yap", "webp yap", "dönüştür").any { m.contains(it) }) {
+                val format = when {
+                    m.contains("webp") -> "WEBP"
+                    m.contains("png") -> "PNG"
+                    m.contains("jpg") || m.contains("jpeg") -> "JPG"
+                    else -> return null
+                }
+                options.put("format", format)
+                return "convert_image" to options
+            }
+            if (m.contains("döndür") || m.contains("çevir")) {
+                val angle = Regex("(90|180|270)").find(m)?.value?.toInt() ?: 90
+                options.put("degrees", angle)
+                return "rotate_image" to options
+            }
+            if (m.contains("yazıyı oku") || m.contains("metni çıkar") || m.contains("ocr")) return "ocr_image" to options
+            return null
+        }
+        if (m.contains("videodan ses") || m.contains("sesini çıkar") || m.contains("sesi çıkar")) return "extract_audio" to options
+        if (m.contains("bilgilerini göster") || m.contains("özelliklerini göster") || m.contains("dosya bilgisi")) return "probe_media" to options
+        if (m.contains("dönüştür") || m.contains("formatını değiştir") || m.contains("mp3 yap") || m.contains("mp4 yap")) {
+            val format = when {
+                m.contains("mp3") -> "mp3"
+                m.contains("wav") -> "wav"
+                m.contains("mp4") -> "mp4"
+                m.contains("webm") -> "webm"
+                else -> return null
+            }
+            options.put("format", format)
+            return "convert_audio_video" to options
+        }
+        return null
     }
 
     private fun extractWebQuery(message: String): String? {
