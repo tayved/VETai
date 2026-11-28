@@ -91,11 +91,24 @@ async function callProvider(env: Env, provider: Provider, message: string, media
     mistral: "https://api.mistral.ai/v1/chat/completions",
     grok: "https://api.x.ai/v1/chat/completions",
   };
+  const requestBody: Record<string, unknown> = {
+    model,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: media.length ? [{ type: "text", text: message }, ...media.map((m) => ({ type: "image_url", image_url: { url: "data:" + m.mimeType + ";base64," + m.data } }))] : message }
+    ],
+  };
+  // xAI'nin güncel Grok akışında eski max_tokens parametresini göndermiyoruz.
+  // Diğer OpenAI uyumlu sağlayıcılarda mevcut istek biçimi korunur.
+  if (provider !== "grok") {
+    requestBody.temperature = 0.7;
+    requestBody.max_tokens = 4096;
+  }
   const res = await fetch(endpoints[provider], {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
-    body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: media.length ? [{ type: "text", text: message }, ...media.map((m) => ({ type: "image_url", image_url: { url: "data:" + m.mimeType + ";base64," + m.data } }))] : message }], temperature: 0.7, max_tokens: 4096 }),
-    signal: AbortSignal.timeout(25000),
+    body: JSON.stringify(requestBody),
+    signal: AbortSignal.timeout(provider === "grok" ? 90000 : 25000),
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error?.message || `${provider} HTTP ${res.status}`);
