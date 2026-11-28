@@ -373,7 +373,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         }
                         appendToChat("Dosya telefona kaydedildi: İndirilenler/$safeName\n\n")
                     } catch (e: Exception) {
-                        appendToChat("Dosya indirilemedi: \${e.localizedMessage ?: "Bilinmeyen hata"}\n\n")
+                        appendToChat("Dosya indirilemedi: ${e.localizedMessage ?: "Bilinmeyen hata"}\n\n")
                     }
                 }
             }
