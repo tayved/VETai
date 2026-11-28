@@ -108,7 +108,7 @@ async function callManaged(profile: ManagedProfile, message: string): Promise<st
     throw new Error("API profili eksik veya geçersiz.");
   const parsed = new URL(endpoint);
   if (parsed.username || parsed.password || ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname) ||
-      /^(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)/.test(parsed.hostname))
+      /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(parsed.hostname))
     throw new Error("Güvenlik nedeniyle bu API adresine izin verilmiyor.");
   const res = await fetch(endpoint, {
     method: "POST",
