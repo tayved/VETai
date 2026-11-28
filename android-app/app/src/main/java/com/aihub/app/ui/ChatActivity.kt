@@ -50,6 +50,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var lastAnswer = ""
     private var selectedAttachments = JSONArray()
     private val attachmentNames = mutableListOf<String>()
+    private val downloadSpans = mutableListOf<Triple<Int, Int, ClickableSpan>>()
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) attachFiles(uris) }
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoiceInput() else appendToChat("Mikrofon izni verilmedi.\n\n")
@@ -346,8 +347,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val label = "\n📄  $filename\n⬇  İndirmek için dokunun\n"
         val start = chatHistory.length
         chatHistory.append(label)
-        val current = SpannableString(chatHistory.toString())
-        current.setSpan(object : ClickableSpan() {
+        val clickSpan = object : ClickableSpan() {
             override fun onClick(widget: View) {
                 lifecycleScope.launch {
                     try {
@@ -377,15 +377,27 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
-        }, start, start + label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        binding.tvChat.text = current
-        binding.tvChat.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        }
+        downloadSpans.add(Triple(start, start + label.length, clickSpan))
+        renderChatText()
         binding.scrollView.post { binding.scrollView.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun appendToChat(text: String) {
-        chatHistory.append(text); binding.tvChat.text = chatHistory.toString()
+        chatHistory.append(text)
+        renderChatText()
         binding.scrollView.post { binding.scrollView.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun renderChatText() {
+        val display = SpannableString(chatHistory.toString())
+        for ((start, end, span) in downloadSpans) {
+            if (start >= 0 && end <= display.length && start < end) {
+                display.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        binding.tvChat.text = display
+        binding.tvChat.movementMethod = android.text.method.LinkMovementMethod.getInstance()
     }
 
     override fun onDestroy() {
