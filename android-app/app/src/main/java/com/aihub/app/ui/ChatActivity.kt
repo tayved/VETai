@@ -109,7 +109,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 val prompt = if (context.isBlank()) userMessage else "Önceki konuşma:\n$context\n\nYeni kullanıcı mesajı: $userMessage"
                 val webQuery = extractWebQuery(userMessage)
-                val result = if (webQuery != null) ApiClient.searchAndSummarize(webQuery) else ApiClient.chat(prompt, "auto", ApiConfigStore.toJson(this))
+                val result = if (webQuery != null) ApiClient.searchAndSummarize(webQuery) else ApiClient.chat(prompt, "auto", ApiConfigStore.toJson(this@ChatActivity))
                 val answer = result.optString("answer").ifBlank { "Yanıt alınamadı." }
                 lastAnswer = answer
                 val provider = if (webQuery != null) "İNTERNET ARAMASI" else result.optString("provider", "otomatik")
@@ -157,7 +157,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val pad = (16 * resources.displayMetrics.density).toInt()
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
         fun field(hint: String, value: String = "", type: Int = InputType.TYPE_CLASS_TEXT): EditText {
-            val edit = EditText(this).apply { this.hint = hint; setText(value); inputType = type; singleLine = true }
+            val edit = EditText(this).apply { this.hint = hint; setText(value); inputType = type; isSingleLine = true }
             form.addView(edit, LinearLayout.LayoutParams(-1, -2))
             return edit
         }
