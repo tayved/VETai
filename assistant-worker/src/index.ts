@@ -151,7 +151,17 @@ export default {
       const message = (body.message || "").trim();
       if (!message) return Response.json({ success: false, error: "Mesaj boş olamaz." }, { status: 400, headers: cors });
 
-      const managed = Array.isArray(body.apiProfiles) ? body.apiProfiles.slice(0, 10).find((p) => p && p.apiKey && p.endpoint && p.model) : undefined;\n      if (managed) {\n        try {\n          const answer = await callManaged(managed, message);\n          return Response.json({ success: true, provider: managed.name || "Özel API", model: managed.model, answer, routing: "managed" }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });\n        } catch (e) {\n          return Response.json({ success: false, error: "Uygulamada seçilen API yanıt veremedi.", details: e instanceof Error ? e.message : "Bilinmeyen hata" }, { status: 502, headers: cors });\n        }\n      }\n\n      const route = chooseRoute(message);
+      const managed = Array.isArray(body.apiProfiles) ? body.apiProfiles.slice(0, 10).find((p) => p && p.apiKey && p.endpoint && p.model) : undefined;
+      if (managed) {
+        try {
+          const answer = await callManaged(managed, message);
+          return Response.json({ success: true, provider: managed.name || "Özel API", model: managed.model, answer, routing: "managed" }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+        } catch (e) {
+          return Response.json({ success: false, error: "Uygulamada seçilen API yanıt veremedi.", details: e instanceof Error ? e.message : "Bilinmeyen hata" }, { status: 502, headers: cors });
+        }
+      }
+
+      const route = chooseRoute(message);
       const requested = body.provider && body.provider !== "auto" && body.provider in KEY_NAMES
         ? body.provider as Provider : route.provider;
       const configured = fallbackOrder(requested).filter((p) => available(env, p));
