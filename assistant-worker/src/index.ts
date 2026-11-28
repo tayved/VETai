@@ -217,10 +217,12 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
     const paragraphs = documentXml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
       let texts = [...paragraph.matchAll(/<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g)];
       if (!texts.length) return paragraph;
-      let joined = texts.map(t => xmlDecode(t[2])).join("");
+      const originalJoined = texts.map(t => xmlDecode(t[2])).join("");
+      let joined = originalJoined;
       for (const change of changes) {
         if (change.find && joined.includes(change.find)) joined = joined.replace(change.find, change.replace);
       }
+      if (joined === originalJoined) return paragraph;
       let first = true;
       return paragraph.replace(/<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g, (_all, attrs = "") => {
         if (first) { first = false; return `<w:t${attrs}>${xmlEncode(joined)}</w:t>`; }
