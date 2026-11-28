@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
 import * as mammoth from "mammoth";
+import { PDFDocument, StandardFonts, degrees } from "pdf-lib";
 
 interface Env {
   GEMINI_API_KEY?: string;
@@ -182,6 +183,47 @@ async function extractAttachments(files: IncomingFile[]): Promise<{ text: string
 
 
 type EditChange = { find: string; replace: string };
+type PdfEditPlan = {
+  summary?: string;
+  removePages?: number[];
+  rotatePages?: { page: number; degrees: number }[];
+  addBlankPages?: { width?: number; height?: number }[];
+  addText?: { page: number; text: string; x?: number; y?: number; size?: number }[];
+};
+async function editPdf(source: OriginalAttachment, instruction: string, plan: PdfEditPlan): Promise<{ filename: string; mimeType: string; data: string; summary: string }> {
+  const pdf = await PDFDocument.load(source.bytes, { ignoreEncryption: false });
+  const initialCount = pdf.getPageCount();
+  let changed = false;
+  for (const pageNo of [...new Set(plan.removePages || [])].sort((a,b)=>b-a)) {
+    if (!Number.isInteger(pageNo) || pageNo < 1 || pageNo > pdf.getPageCount()) continue;
+    pdf.removePage(pageNo - 1); changed = true;
+  }
+  for (const item of plan.rotatePages || []) {
+    const page = pdf.getPages()[item.page - 1];
+    if (!page || !Number.isFinite(item.degrees)) continue;
+    const current = page.getRotation().angle;
+    page.setRotation(degrees((current + item.degrees) % 360)); changed = true;
+  }
+  for (const item of plan.addBlankPages || []) {
+    const width = Math.max(100, Math.min(3000, Number(item.width) || 595));
+    const height = Math.max(100, Math.min(3000, Number(item.height) || 842));
+    pdf.addPage([width,height]); changed = true;
+  }
+  if (plan.addText?.length) {
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    for (const item of plan.addText) {
+      const page = pdf.getPages()[item.page - 1];
+      if (!page || !item.text) continue;
+      const size = Math.max(6, Math.min(72, Number(item.size) || 12));
+      page.drawText(String(item.text).slice(0,2000), { x: Math.max(0, Number(item.x) || 40), y: Math.max(0, Number(item.y) || 40), size, font });
+      changed = true;
+    }
+  }
+  if (!changed) throw new Error("PDF için uygulanabilir bir sayfa işlemi belirlenemedi. Sayfa silme, döndürme, boş sayfa ekleme veya sayfaya metin ekleme komutlarını açıkça belirtin. Mevcut PDF metnini yerinde değiştirme bu sürümde desteklenmiyor.");
+  if (pdf.getPageCount() === 0) throw new Error("PDF en az bir sayfa içermelidir.");
+  const out = await pdf.save();
+  return { filename: source.name, mimeType: "application/pdf", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: plan.summary || `PDF üzerinde sayfa işlemi uygulandı. Başlangıç sayfa sayısı: ${initialCount}, sonuç: ${pdf.getPageCount()}.` };
+}
 function xmlDecode(value: string): string {
   return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 }
@@ -190,8 +232,15 @@ function xmlEncode(value: string): string {
 }
 async function createEditedAttachment(env: Env, provider: Provider, instruction: string, source: OriginalAttachment): Promise<{ filename: string; mimeType: string; data: string; summary: string }> {
   const ext = source.ext;
+  if (ext === "pdf") {
+    const pdfPrompt = `Kullanıcı PDF dosyasında işlem istiyor. Yalnızca açıkça istenen işlemleri JSON olarak döndür: {"removePages":[1],"rotatePages":[{"page":2,"degrees":90}],"addBlankPages":[{"width":595,"height":842}],"addText":[{"page":1,"text":"Not","x":40,"y":40,"size":12}],"summary":"..."}. Sayfa numaraları 1'den başlar. Kullanılmayan alanları çıkar. Metni PDF'den silme/değiştirme, sayfa birleştirme veya bölme isteği varsa bunları desteklenmiyor olarak belirt ve ilgili işlem dizilerini boş bırak. Kullanıcı talimatı: ${instruction}`;
+    const rawPlan = await callProvider(env, provider, pdfPrompt);
+    const cleanPlan = rawPlan.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "").trim();
+    const plan = JSON.parse(cleanPlan) as PdfEditPlan;
+    return editPdf(source, instruction, plan);
+  }
   if (!["txt", "csv", "md", "json", "xml", "html", "htm", "docx", "xlsx"].includes(ext)) {
-    throw new Error("Bu dosya biçiminde orijinal biçimi koruyarak düzenleme henüz desteklenmiyor. Şimdilik DOCX, XLSX ve metin tabanlı dosyalar destekleniyor.");
+    throw new Error("Bu dosya türünde düzenleme motoru henüz etkin değil. Dosya analiz edilebilir; gerçek düzenleme için ilgili medya işleme motoru gereklidir.");
   }
   let sourceText = "";
   let zip: JSZip | null = null;
