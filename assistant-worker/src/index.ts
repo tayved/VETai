@@ -190,8 +190,8 @@ function xmlEncode(value: string): string {
 }
 async function createEditedAttachment(env: Env, provider: Provider, instruction: string, source: OriginalAttachment): Promise<{ filename: string; mimeType: string; data: string; summary: string }> {
   const ext = source.ext;
-  if (!["txt", "csv", "md", "json", "xml", "html", "htm", "docx"].includes(ext)) {
-    throw new Error("Bu dosya biçiminde orijinal biçimi koruyarak düzenleme henüz desteklenmiyor. Şimdilik DOCX ve metin tabanlı dosyalar destekleniyor.");
+  if (!["txt", "csv", "md", "json", "xml", "html", "htm", "docx", "xlsx"].includes(ext)) {
+    throw new Error("Bu dosya biçiminde orijinal biçimi koruyarak düzenleme henüz desteklenmiyor. Şimdilik DOCX, XLSX ve metin tabanlı dosyalar destekleniyor.");
   }
   let sourceText = "";
   let zip: JSZip | null = null;
@@ -203,6 +203,9 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
     sourceText = [...documentXml.matchAll(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)]
       .map(m => [...m[0].matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(t => xmlDecode(t[1])).join(""))
       .filter(Boolean).join("\n");
+  } else if (ext === "xlsx") {
+    const book = XLSX.read(source.bytes, { type: "array", cellStyles: true });
+    sourceText = book.SheetNames.map(sheet => "### " + sheet + "\n" + XLSX.utils.sheet_to_csv(book.Sheets[sheet])).join("\n");
   } else {
     sourceText = new TextDecoder().decode(source.bytes);
   }
@@ -233,6 +236,27 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
     zip.file("word/document.xml", paragraphs);
     const out = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
     return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: plan.summary || "İstenen değişiklikler orijinal Word belgesine uygulandı." };
+  }
+  if (ext === "xlsx") {
+    const book = XLSX.read(source.bytes, { type: "array", cellStyles: true });
+    let changed = 0;
+    for (const sheetName of book.SheetNames) {
+      const sheet = book.Sheets[sheetName];
+      for (const address of Object.keys(sheet)) {
+        if (address.startsWith("!") || !sheet[address] || typeof sheet[address].v !== "string") continue;
+        let value = sheet[address].v as string;
+        for (const change of changes) {
+          if (change.find && value.includes(change.find)) {
+            value = value.replace(change.find, change.replace);
+            changed++;
+          }
+        }
+        sheet[address].v = value;
+      }
+    }
+    if (!changed) throw new Error("İstenen metin Excel çalışma sayfalarında bulunamadı; orijinal dosya değiştirilmedi.");
+    const out = XLSX.write(book, { type: "array", bookType: "xlsx", cellStyles: true }) as Uint8Array;
+    return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: plan.summary || "İstenen değişiklikler orijinal Excel çalışma kitabına uygulandı." };
   }
   let updated = sourceText;
   for (const change of changes) {
