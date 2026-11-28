@@ -233,6 +233,9 @@ export default {
       const media = parsedFiles.media;
       if (!message.trim() && media.length === 0) return Response.json({ success: false, error: "Mesaj veya dosya ekleyin." }, { status: 400, headers: cors });
 
+      if (media.length > 0 && !available(env, "gemini")) {
+        return Response.json({ success: false, error: "Görsel, PDF, ses ve video analizi için Gemini API anahtarı gerekli." }, { status: 503, headers: cors });
+      }
       const managed = Array.isArray(body.apiProfiles) ? body.apiProfiles.slice(0, 10).find((p) => p && p.apiKey && p.endpoint && p.model) : undefined;
       if (managed && media.length === 0) {
         try {
