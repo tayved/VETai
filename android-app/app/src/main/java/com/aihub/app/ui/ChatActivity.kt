@@ -136,15 +136,6 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val result = if (webQuery != null) ApiClient.searchAndSummarize(webQuery) else ApiClient.chat(prompt, "auto", ApiConfigStore.toJson(this@ChatActivity), outgoingAttachments)
                 val answer = result.optString("answer").ifBlank { "Yanıt alınamadı." }
                 val outputFiles = result.optJSONArray("files")
-                if (outputFiles != null) {
-                    for (i in 0 until outputFiles.length()) {
-                        val item = outputFiles.optJSONObject(i) ?: continue
-                        val filename = item.optString("filename", "VT-AI-dosyasi")
-                        val mimeType = item.optString("mimeType", "application/octet-stream")
-                        val encoded = item.optString("data")
-                        if (encoded.isNotBlank()) appendDownloadCard(filename, mimeType, encoded)
-                    }
-                }
                 lastAnswer = answer
                 val provider = if (webQuery != null) "İNTERNET ARAMASI" else result.optString("provider", "otomatik")
                 val model = result.optString("model", "")
@@ -165,6 +156,15 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                 }
                 appendToChat("\n")
+                if (outputFiles != null) {
+                    for (i in 0 until outputFiles.length()) {
+                        val item = outputFiles.optJSONObject(i) ?: continue
+                        val filename = item.optString("filename", "VT-AI-dosyasi")
+                        val mimeType = item.optString("mimeType", "application/octet-stream")
+                        val encoded = item.optString("data")
+                        if (encoded.isNotBlank()) appendDownloadCard(filename, mimeType, encoded)
+                    }
+                }
             } catch (e: Exception) {
                 appendToChat("Bağlantı/arama hatası: ${e.message ?: "Bilinmeyen hata"}\n\n")
             } finally {
