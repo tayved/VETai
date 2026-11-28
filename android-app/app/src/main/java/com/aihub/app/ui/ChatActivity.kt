@@ -34,7 +34,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val chatHistory = StringBuilder()
     private var textToSpeech: TextToSpeech? = null
     private var lastAnswer = ""
-    private val selectedAttachments = JSONArray()
+    private var selectedAttachments = JSONArray()
     private val attachmentNames = mutableListOf<String>()
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) attachFiles(uris) }
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -105,7 +105,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val outgoingAttachments = JSONArray(selectedAttachments.toString())
         val attachmentLabel = if (attachmentNames.isEmpty()) "" else "\nEklenen dosyalar:\n" + attachmentNames.joinToString("\n") { "• " + it }
         appendToChat("Siz: $userMessage$attachmentLabel\n\n")
-        selectedAttachments.clear()
+        selectedAttachments = JSONArray()
         attachmentNames.clear()
         binding.tvAttachments.text = "Dosya seçilmedi"
         binding.etMessage.text?.clear()
