@@ -1,16 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
- <uses-permission android:name="android.permission.INTERNET"/>
- <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
- <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n <queries>\n  <intent><action android:name="android.speech.RecognitionService"/></intent>\n </queries>
- <application android:allowBackup="true" android:icon="@drawable/vtai_logo" android:roundIcon="@drawable/vtai_logo" android:label="@string/app_name" android:supportsRtl="true" android:theme="@style/Theme.AIHub" android:usesCleartextTraffic="true" tools:targetApi="31">
-  <activity android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.AIHub"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
-  <activity android:name=".ui.ImageActivity" android:parentActivityName=".MainActivity"/>
-  <activity android:name=".ui.VideoActivity" android:parentActivityName=".MainActivity"/>
-  <activity android:name=".ui.AudioActivity" android:parentActivityName=".MainActivity"/>
-  <activity android:name=".ui.FileActivity" android:parentActivityName=".MainActivity"/>
-  <activity android:name=".ui.SearchActivity" android:parentActivityName=".MainActivity"/>
-  <activity android:name=".ui.TranslateActivity" android:parentActivityName=".MainActivity"/>
-  <activity android:name=".ui.ChatActivity" android:parentActivityName=".MainActivity"/>
- </application>
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/vtai_logo"
+        android:roundIcon="@drawable/vtai_logo"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AIHub"
+        android:usesCleartextTraffic="true"
+        tools:targetApi="31">
+        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.AIHub">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ui.ImageActivity" android:parentActivityName=".MainActivity" />
+        <activity android:name=".ui.VideoActivity" android:parentActivityName=".MainActivity" />
+        <activity android:name=".ui.AudioActivity" android:parentActivityName=".MainActivity" />
+        <activity android:name=".ui.FileActivity" android:parentActivityName=".MainActivity" />
+        <activity android:name=".ui.SearchActivity" android:parentActivityName=".MainActivity" />
+        <activity android:name=".ui.TranslateActivity" android:parentActivityName=".MainActivity" />
+        <activity android:name=".ui.ChatActivity" android:parentActivityName=".MainActivity" />
+    </application>
 </manifest>
