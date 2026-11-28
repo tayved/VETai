@@ -219,7 +219,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         return when (ext) {
             "pdf" -> "📕"
             "doc", "docx", "odt", "rtf" -> "📘"
-            "xls", "xlsx", "csv", "ods" -> "📗"
+            "xls", "xlsx", "ods" -> "📗"
             "ppt", "pptx", "odp" -> "📙"
             "txt", "md", "log" -> "📄"
             "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "svg", "heic" -> "🖼️"
