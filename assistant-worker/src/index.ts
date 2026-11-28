@@ -298,7 +298,7 @@ export default {
       const parsedFiles = await extractAttachments(Array.isArray(body.attachments) ? body.attachments : []);
       message += parsedFiles.text;
       const media = parsedFiles.media;
-      const wantsEdit = /\\b(düzenle|düzelt|değiştir|güncelle|temizle|sil|ekle|biçimlendir|formatla|yeniden yaz)\\b/i.test(body.message || "");
+      const wantsEdit = /\b(düzenle|düzelt|değiştir|güncelle|temizle|sil|ekle|biçimlendir|formatla|yeniden yaz)\b/i.test(body.message || "");
       if (wantsEdit && parsedFiles.originals.length === 1) {
         const source = parsedFiles.originals[0];
         const routeForEdit = chooseRoute(message);
