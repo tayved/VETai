@@ -8,6 +8,13 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.CheckBox
+import android.text.InputType
+import androidx.appcompat.app.AlertDialog
+import com.aihub.app.ApiConfigStore
+import com.aihub.app.ApiProfile
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -36,6 +43,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         textToSpeech = TextToSpeech(this, this)
         appendToChat("VT AI'ya hoş geldiniz!\nSorunuzu yazabilir veya mikrofonla söyleyebilirsiniz. İnternet araması için 'İnternette ara: ...' deyin.\n\n")
         binding.btnSend.setOnClickListener { sendMessage() }
+        binding.btnApiSettings.setOnClickListener { showApiManager() }
         binding.btnVoice.setOnClickListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -101,7 +109,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 val prompt = if (context.isBlank()) userMessage else "Önceki konuşma:\n$context\n\nYeni kullanıcı mesajı: $userMessage"
                 val webQuery = extractWebQuery(userMessage)
-                val result = if (webQuery != null) ApiClient.searchAndSummarize(webQuery) else ApiClient.chat(prompt, "auto")
+                val result = if (webQuery != null) ApiClient.searchAndSummarize(webQuery) else ApiClient.chat(prompt, "auto", ApiConfigStore.toJson(this))
                 val answer = result.optString("answer").ifBlank { "Yanıt alınamadı." }
                 lastAnswer = answer
                 val provider = if (webQuery != null) "İNTERNET ARAMASI" else result.optString("provider", "otomatik")
@@ -130,6 +138,69 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 binding.progressBar.visibility = View.GONE
             }
         }
+    }
+
+
+    private fun showApiManager() {
+        val profiles = ApiConfigStore.get(this).toMutableList()
+        val labels = profiles.map { (if (it.enabled) "● " else "○ ") + it.name + " — " + it.model }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("API Yönetimi")
+            .setMessage("Bir servisi seçerek etkinleştirebilir veya düzenleyebilirsin. Yeni servis eklemek için aşağıdaki seçeneği kullan.")
+            .setItems(labels) { _, which -> editApiProfile(profiles[which]) }
+            .setNeutralButton("＋ Yeni API ekle") { _, _ -> editApiProfile(null) }
+            .setPositiveButton("Kapat", null)
+            .show()
+    }
+
+    private fun editApiProfile(existing: ApiProfile?) {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        fun field(hint: String, value: String = "", type: Int = InputType.TYPE_CLASS_TEXT): EditText {
+            val edit = EditText(this).apply { this.hint = hint; setText(value); inputType = type; singleLine = true }
+            form.addView(edit, LinearLayout.LayoutParams(-1, -2))
+            return edit
+        }
+        val name = field("Servis adı (ör. Yeni AI)")
+        val endpoint = field("API adresi (tam chat/completions URL)", "https://api.openai.com/v1/chat/completions", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        val model = field("Model adı (ör. gpt-4o-mini)")
+        val key = field("API anahtarı", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val enabled = CheckBox(this).apply { text = "Bu servisi etkin kullan"; isChecked = existing?.enabled ?: true }
+        form.addView(enabled)
+        existing?.let { name.setText(it.name); endpoint.setText(it.endpoint); model.setText(it.model); key.setText(it.apiKey) }
+        val dialog = AlertDialog.Builder(this).setTitle(if (existing == null) "Yeni API ekle" else "API düzenle")
+            .setView(form)
+            .setPositiveButton("Kaydet", null)
+            .setNegativeButton(if (existing == null) "İptal" else "Sil", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val n = name.text.toString().trim()
+                val url = endpoint.text.toString().trim()
+                val m = model.text.toString().trim()
+                val k = key.text.toString().trim()
+                if (n.isBlank() || m.isBlank() || k.isBlank() || !url.startsWith("https://") || !url.contains("/chat/completions")) {
+                    appendToChat("API kaydedilemedi: Ad, model, anahtar ve https:// ile başlayan tam /chat/completions adresi gerekli.\n\n")
+                    return@setOnClickListener
+                }
+                val old = ApiConfigStore.get(this).toMutableList()
+                val id = existing?.id ?: java.util.UUID.randomUUID().toString()
+                val updated = ApiProfile(id, n, url, m, k, enabled.isChecked)
+                val merged = old.filterNot { it.id == id }.map { it.copy(enabled = if (enabled.isChecked) false else it.enabled) }.toMutableList()
+                merged.add(updated)
+                ApiConfigStore.save(this, merged)
+                dialog.dismiss()
+                appendToChat("API profili kaydedildi: $n. Anahtar bu cihazda şifreli saklanır.\n\n")
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                if (existing != null) {
+                    ApiConfigStore.save(this, ApiConfigStore.get(this).filterNot { it.id == existing.id })
+                    appendToChat("API profili silindi: ${existing.name}\n\n")
+                }
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun extractWebQuery(message: String): String? {
