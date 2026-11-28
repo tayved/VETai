@@ -84,10 +84,10 @@ object ApiClient {
                         val extra = json.opt("details")?.toString()?.takeIf { it.isNotBlank() && it != "null" && it != "[]" }
                         buildString {
                             append(detail.ifBlank { "Medya işlemi başarısız (HTTP ${response.code})." })
-                            if (extra != null) append("\\nAyrıntı: ").append(extra)
+                            if (extra != null) append("\nAyrıntı: ").append(extra)
                         }
                     } catch (_: Exception) {
-                        rawError.replace(Regex("\\\\s+"), " ").take(700).ifBlank { "Medya işlemi başarısız (HTTP ${response.code})." }
+                        rawError.replace(Regex("\\s+"), " ").take(700).ifBlank { "Medya işlemi başarısız (HTTP ${response.code})." }
                     }
                     throw IOException("HTTP ${response.code} — " + error)
                 }
