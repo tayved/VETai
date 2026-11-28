@@ -274,7 +274,58 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
     sourceText = new TextDecoder().decode(source.bytes);
   }
   if (!sourceText.trim()) throw new Error("Düzenlenecek metin bulunamadı.");
-  const prompt = `Kullanıcı bir dosyanın mevcut içeriğinde değişiklik istiyor. YALNIZCA açıkça istenen değişiklikleri belirle. Belgenin tamamını yeniden yazma. Dosyada bulunmayan metni uydurma. Çıktı yalnızca geçerli JSON olsun: {"changes":[{"find":"dosyada birebir bulunan kısa metin","replace":"yeni metin"}],"summary":"yapılan işlem"}. Değişiklik gerekmiyorsa changes boş olsun. find değeri dosya içeriğinde aynen bulunmalı.\nKullanıcı talimatı: ${instruction}\nDosya içeriği:\n${sourceText.slice(0, 45000)}`;
+
+  // Excel'e yeni kayıt/kelime ekleme: find/replace yerine gerçek satır ekleme.
+  if (ext === "xlsx" && /(?:ekle|ilave et|kat|artır|arttir)/i.test(instruction)) {
+    const book = XLSX.read(source.bytes, { type: "array", cellStyles: true });
+    const requestedCount = Number(instruction.match(/\\b(\\d{1,3})\\s*(?:tane|adet|yeni)?\\s*(?:kelime|kayıt|satır|satir)/i)?.[1] || instruction.match(/\\b(\\d{1,3})\\s*(?:yeni )?(?:kelime|kayıt|satır|satir)/i)?.[1] || 10);
+    const count = Math.max(1, Math.min(requestedCount, 100));
+    const targets = book.SheetNames.map(name => {
+      const sheet = book.Sheets[name];
+      const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }) as unknown[][];
+      const headerIndex = matrix.findIndex(row => row.some(cell => String(cell ?? "").trim() !== ""));
+      const headers = headerIndex >= 0 ? matrix[headerIndex].map(v => String(v ?? "").trim()) : [];
+      const examples = matrix.slice(headerIndex + 1).filter(row => row.some(v => String(v ?? "").trim() !== "")).slice(-3);
+      return { name, headers, examples };
+    }).filter(x => x.headers.length > 0);
+    if (!targets.length) throw new Error("Excel sayfalarında başlık satırı bulunamadı; yeni satırlar güvenle eklenemedi.");
+    const appendPrompt = `Sen Excel çalışma kitabına yeni kelime/kayıt ekleyen bir veri üretim asistanısın.
+Kullanıcı talimatı: ${instruction}
+İstenen tam kayıt sayısı: ${count}
+Sayfalar ve sütun başlıkları: ${JSON.stringify(targets)}
+Görev: uygun sayfayı seç ve mevcut sütun sırasını aynen koruyarak tam ${count} yeni satır üret.
+Mevcut kayıtları tekrar etme. Kelime listesi ise dosyanın dil çiftine, sütunlarına ve mevcut biçimine uygun, gerçekten yeni kelimeler ve doğru karşılıklarını üret. Sütunların anlamını örnek satırlardan çıkar. Bilinmeyen sütunlara uydurma bilgi yazma; boş metin kullan.
+Yalnızca geçerli JSON döndür: {"sheet":"sayfa adı","rows":[["sütun1","sütun2"]],"summary":"..."}
+rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak ${count} satır üret. Markdown kod çiti veya açıklama ekleme.`;
+    const rawAppend = await callProvider(env, provider, appendPrompt);
+    const cleanAppend = rawAppend.replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "").trim();
+    const jsonStart = cleanAppend.indexOf("{");
+    const jsonEnd = cleanAppend.lastIndexOf("}");
+    if (jsonStart < 0 || jsonEnd <= jsonStart) throw new Error("Excel için yeni satır verisi geçerli JSON biçiminde alınamadı.");
+    const appendPlan = JSON.parse(cleanAppend.slice(jsonStart, jsonEnd + 1)) as { sheet?: string; rows?: unknown[][]; summary?: string };
+    const targetName = book.SheetNames.includes(appendPlan.sheet || "") ? appendPlan.sheet! : targets[0].name;
+    const targetSheet = book.Sheets[targetName];
+    const targetRows = Array.isArray(appendPlan.rows) ? appendPlan.rows.slice(0, count) : [];
+    if (targetRows.length !== count) throw new Error("AI tam istenen sayıda yeni Excel satırı üretmedi; dosya değiştirilmedi.");
+    const targetInfo = targets.find(t => t.name === targetName)!;
+    if (targetRows.some(row => !Array.isArray(row) || row.length !== targetInfo.headers.length)) {
+      throw new Error("Üretilen satırların sütun sayısı Excel başlıklarıyla uyuşmuyor; dosya değiştirilmedi.");
+    }
+    const currentMatrix = XLSX.utils.sheet_to_json(targetSheet, { header: 1, defval: "" }) as unknown[][];
+    const usedValues = new Set(currentMatrix.map(row => String(row[0] ?? "").trim().toLocaleLowerCase("tr-TR")));
+    for (const row of targetRows) {
+      const firstValue = String(row[0] ?? "").trim().toLocaleLowerCase("tr-TR");
+      if (!firstValue || usedValues.has(firstValue)) throw new Error("Üretilen satırlarda boş veya tekrar eden ilk sütun değeri bulundu; dosya değiştirilmedi.");
+      usedValues.add(firstValue);
+    }
+    const range = targetSheet["!ref"] ? XLSX.utils.decode_range(targetSheet["!ref"]) : { s: { r: 0, c: 0 }, e: { r: targetInfo.headers.length - 1, c: targetInfo.headers.length - 1 } };
+    const appendAt = range.e.r + 1;
+    XLSX.utils.sheet_add_aoa(targetSheet, targetRows, { origin: { r: appendAt, c: range.s.c } });
+    const out = XLSX.write(book, { type: "array", bookType: "xlsx", cellStyles: true }) as Uint8Array;
+    return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: appendPlan.summary || `${count} yeni satır Excel dosyasına eklendi.` };
+  }
+
+  const prompt = `Kullanıcı bir dosyanın mevcut içeriğinde değişiklik istiyor. YALNIZCA açıkça istenen değişiklikleri belirle. Belgenin tamamını yeniden yazma. Dosyada bulunmayan metni uydurma. Çıktı yalnızca geçerli JSON olsun: {"changes":[{"find":"dosyada birebir bulunan kısa metin","replace":"yeni metin"}],"summary":"yapılan işlem"}. Değişiklik gerekmiyorsa changes boş olsun. find değeri dosya içeriğinde aynen bulunmalı.\\nKullanıcı talimatı: ${instruction}\\nDosya içeriği:\\n${sourceText.slice(0, 45000)}`;
   const raw = await callProvider(env, provider, prompt);
   const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
   const plan = JSON.parse(clean) as { changes?: EditChange[]; summary?: string };
