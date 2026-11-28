@@ -1,9 +1,13 @@
-# Web Arama Sağlayıcıları (search-worker)
+# VT AI Assistant Worker (assistant-worker)
+GEMINI_API_KEY=""
+OPENAI_API_KEY=""
+ANTHROPIC_API_KEY=""
+DEEPSEEK_API_KEY=""
+MISTRAL_API_KEY=""
+XAI_API_KEY=""
+
+# Other Workers
 EXA_API_KEY=""
 CERAMIC_API_KEY=""
 LINKUP_API_KEY=""
-
-# AI Model Sağlayıcıları (media-worker, qa-worker)
-OPENAI_API_KEY=""
-ANTHROPIC_API_KEY=""
 GOOGLE_AI_API_KEY=""
