@@ -372,7 +372,7 @@ export default {
       }
       try {
         const incoming = await request.formData();
-        const upstream = await fetch(env.MEDIA_ENGINE_URL.replace(/\\/+$/, "") + "/process", {
+        const upstream = await fetch(env.MEDIA_ENGINE_URL.replace(/\/+$/, "") + "/process", {
           method: "POST",
           headers: { Authorization: `Bearer ${env.MEDIA_ENGINE_TOKEN}` },
           body: incoming,
