@@ -15,9 +15,7 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // Worker URL — deploy ettikten sonra burayı güncelleyin
-        buildConfigField("String", "API_BASE_URL", "\"https://orchestrator.tayved.workers.dev\"")
+        buildConfigField("String", "API_BASE_URL", "\"https://vt-ai-assistant-api.tayved.workers.dev\"")
     }
 
     buildTypes {
