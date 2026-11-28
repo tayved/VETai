@@ -455,17 +455,32 @@ export default {
       const wantsEdit = /(?:\bdüzenl(?:e|i)\w*|\bdüzelt\w*|\bdeğiştir\w*|\bgüncelle\w*|\btemizle\w*|\bsil\w*|\bekle\w*|\bbiçimlendir\w*|\bformatla\w*|\byeniden yaz\b|\bkes\b|\bkırp\w*|\bbirleştir\w*|\bböl\w*|\bdöndür\w*|\bçevir\w*|\bboyutlandır\w*|\bsıkıştır\w*|\barka plan\b|\bgürültü\b|\bses düzeyi\b|\baltyazı\b|\bfiltre\w*|\brenk\w*|\bsayfa ekle\b|\bsayfa çıkar\b|\bdocx olarak\b|\bword formatında\b|\bdosya olarak (?:ver|gönder|oluştur)\b)/i.test(body.message || "");
       if (wantsEdit && parsedFiles.originals.length === 1) {
         const source = parsedFiles.originals[0];
-        const routeForEdit = chooseRoute(message);
-        const editProvider = (Object.keys(KEY_NAMES) as Provider[]).find(p => p === routeForEdit.provider && available(env, p))
-          || (Object.keys(KEY_NAMES) as Provider[]).find(p => available(env, p));
-        if (editProvider) {
-          const edited = await createEditedAttachment(env, editProvider, body.message || "", source);
-          return Response.json({
-            success: true, provider: editProvider, model: MODELS[editProvider],
-            answer: "Dosyanın düzenlenmiş sürümünü hazırladım. " + edited.summary,
-            files: [{ filename: edited.filename, mimeType: edited.mimeType, data: edited.data }],
-            routing: "file-edit"
-          }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+        // Dosya içeriğindeki yıllar/kelimeler otomatik sohbet yönlendirmesini etkilemesin.
+        // Excel verisinde "2026" gibi bir değer bulunması Grok'a gereksiz yönlendirme yapmamalı.
+        const routeForEdit = chooseRoute(body.message || "");
+        const editProviders = [
+          routeForEdit.provider,
+          "gemini", "openai", "claude", "deepseek", "mistral", "grok"
+        ].filter((p, i, all): p is Provider =>
+          all.indexOf(p) === i && available(env, p)
+        ).sort((a, b) => (a === "grok" ? 1 : 0) - (b === "grok" ? 1 : 0));
+        if (editProviders.length) {
+          const editErrors: string[] = [];
+          for (const editProvider of editProviders) {
+            try {
+              const edited = await createEditedAttachment(env, editProvider, body.message || "", source);
+              return Response.json({
+                success: true, provider: editProvider, model: MODELS[editProvider],
+                answer: "Dosyanın düzenlenmiş sürümünü hazırladım. " + edited.summary,
+                files: [{ filename: edited.filename, mimeType: edited.mimeType, data: edited.data }],
+                routing: "file-edit",
+                fallbackUsed: editProvider !== routeForEdit.provider
+              }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+            } catch (editError) {
+              editErrors.push(editProvider + ": " + (editError instanceof Error ? editError.message : "Bilinmeyen hata"));
+            }
+          }
+          throw new Error("Dosya düzenleme sağlayıcılarının hiçbiri işlemi tamamlayamadı. " + editErrors.join(" | "));
         }
       }
       if (!message.trim() && media.length === 0) return Response.json({ success: false, error: "Mesaj veya dosya ekleyin." }, { status: 400, headers: cors });
