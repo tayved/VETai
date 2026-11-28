@@ -119,7 +119,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val userMessage = binding.etMessage.text?.toString()?.trim().orEmpty()
         if ((userMessage.isEmpty() && selectedAttachments.length() == 0) || !binding.btnSend.isEnabled) return
         val outgoingAttachments = JSONArray(selectedAttachments.toString())
-        val attachmentLabel = if (attachmentNames.isEmpty()) "" else "\nEklenen dosyalar:\n" + attachmentNames.joinToString("\n") { "• " + it }
+        val attachmentLabel = if (attachmentNames.isEmpty()) "" else "\nEklenen dosyalar:\n" + attachmentNames.joinToString("\n") { fileTypeIcon(it) + "  " + it }
         appendToChat("Siz: $userMessage$attachmentLabel\n\n")
         selectedAttachments = JSONArray()
         attachmentNames.clear()
@@ -207,10 +207,29 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     })
                     attachmentNames.add(name)
                 }
-                binding.tvAttachments.text = "Eklenen dosyalar (${attachmentNames.size}):\n" + attachmentNames.joinToString("\n") { "• " + it }
+                binding.tvAttachments.text = "Eklenen dosyalar (${attachmentNames.size}):\n" + attachmentNames.joinToString("\n") { fileTypeIcon(it) + "  " + it }
             } catch (e: Exception) {
                 appendToChat("Dosya eklenemedi: ${e.message}\n\n")
             }
+        }
+    }
+
+    private fun fileTypeIcon(filename: String): String {
+        val ext = filename.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return when (ext) {
+            "pdf" -> "📕"
+            "doc", "docx", "odt", "rtf" -> "📘"
+            "xls", "xlsx", "csv", "ods" -> "📗"
+            "ppt", "pptx", "odp" -> "📙"
+            "txt", "md", "log" -> "📄"
+            "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "svg", "heic" -> "🖼️"
+            "mp3", "wav", "m4a", "aac", "ogg", "flac", "wma" -> "🎵"
+            "mp4", "mov", "webm", "avi", "mkv", "mpeg", "mpg", "3gp" -> "🎬"
+            "zip", "rar", "7z", "tar", "gz" -> "🗜️"
+            "apk", "aab", "exe", "msi", "dmg" -> "📦"
+            "kt", "java", "py", "js", "ts", "html", "css", "json", "xml", "sql", "sh" -> "💻"
+            "csv" -> "📊"
+            else -> "📎"
         }
     }
 
