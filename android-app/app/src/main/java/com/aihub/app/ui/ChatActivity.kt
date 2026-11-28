@@ -43,19 +43,6 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoiceInput() else appendToChat("Mikrofon izni verilmedi.\n\n")
     }
-    private var pendingExportFormat = "pdf"
-    private val exportLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) {
-            val uri = result.data?.data
-            if (uri != null) {
-                try {
-                    val bytes = ChatFileExporter.create(pendingExportFormat, "VT AI - Düzenlenmiş Belge", lastAnswer)
-                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    appendToChat("Dosya başarıyla kaydedildi.\n\n")
-                } catch (e: Exception) { appendToChat("Dosya kaydedilemedi: " + (e.message ?: "Bilinmeyen hata") + "\n\n") }
-            }
-        }
-    }
     private val speechInputLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         binding.btnVoice.text = "🎙 Konuş"
         if (result.resultCode == RESULT_OK) {
@@ -75,7 +62,6 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         binding.btnSend.setOnClickListener { sendMessage() }
         binding.btnApiSettings.setOnClickListener { showApiManager() }
         findViewById<View>(com.aihub.app.R.id.btnCopyChat).setOnClickListener { copyChat() }
-        findViewById<View>(com.aihub.app.R.id.btnExportAnswer).setOnClickListener { showExportOptions() }
         binding.btnAttach.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
         binding.btnVoice.setOnClickListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
@@ -332,26 +318,6 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("VT AI sohbeti", chatHistory.toString()))
         appendToChat("Sohbetin tamamı panoya kopyalandı.\n\n")
-    }
-
-    private fun showExportOptions() {
-        if (lastAnswer.isBlank()) { appendToChat("Önce düzenlenecek dosya için VT AI'dan bir yanıt alın.\n\n"); return }
-        val formats = arrayOf("Word belgesi (.docx)", "Excel çalışma kitabı (.xlsx)", "PDF belgesi (.pdf)")
-        AlertDialog.Builder(this).setTitle("Yanıtı dosya olarak kaydet")
-            .setItems(formats) { _, which ->
-                pendingExportFormat = when (which) { 0 -> "docx"; 1 -> "xlsx"; else -> "pdf" }
-                val mime = when (pendingExportFormat) {
-                    "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                    "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    else -> "application/pdf"
-                }
-                val ext = pendingExportFormat
-                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE); type = mime
-                    putExtra(Intent.EXTRA_TITLE, "VT-AI-Duzenlenmis." + ext)
-                }
-                exportLauncher.launch(intent)
-            }.setNegativeButton("İptal", null).show()
     }
 
     private fun appendToChat(text: String) {
