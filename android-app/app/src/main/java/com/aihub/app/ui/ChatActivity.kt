@@ -194,17 +194,27 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val configured = health.optJSONArray("configuredProviders")
                 if (configured != null) serverProviders = (0 until configured.length()).map { configured.optString(it) }
             } catch (e: Exception) { serverError = e.localizedMessage ?: "Sunucu durumu alınamadı" }
-            val sections = mutableListOf<String>()
+
+            val labels = mutableListOf<String>()
             if (serverProviders.isNotEmpty()) {
-                sections += "CLOUDFLARE SUNUCUSUNDA KAYITLI SERVİSLER\n" + serverProviders.joinToString("\n") { "✓ " + it.uppercase() } + "\nBu anahtarlar Worker ortamında saklanır; uygulamada API anahtarı olarak görünmez."
-            } else if (serverError != null) sections += "Sunucu API durumu alınamadı: " + serverError
-            else sections += "Cloudflare sunucusunda yapılandırılmış API anahtarı bulunamadı."
-            if (profiles.isNotEmpty()) sections += "BU CİHAZDA KAYITLI ÖZEL API PROFİLLERİ\n" + profiles.joinToString("\n") { (if (it.enabled) "● " else "○ ") + it.name + " — " + it.model }
-            else sections += "Bu cihazda ayrıca kaydedilmiş özel API profili yok."
-            val labels = profiles.map { (if (it.enabled) "● " else "○ ") + it.name + "\n" + it.model + "  ·  " + (android.net.Uri.parse(it.endpoint).host ?: it.endpoint) }.toTypedArray()
-            val builder = AlertDialog.Builder(this@ChatActivity).setTitle("API Yönetimi").setMessage(sections.joinToString("\n\n")).setPositiveButton("＋ Yeni API ekle") { _, _ -> editApiProfile(null) }.setNegativeButton("Kapat", null)
-            if (profiles.isNotEmpty()) builder.setItems(labels) { _, which -> showApiDetails(profiles[which]) }
-            builder.show()
+                labels += serverProviders.map { "✓ " + it.uppercase() + " — Cloudflare sunucusunda kayıtlı" }
+            } else if (serverError != null) labels += "Sunucu durumu alınamadı: " + serverError
+            else labels += "Cloudflare sunucusunda kayıtlı API bulunamadı."
+            if (profiles.isNotEmpty()) {
+                labels += "— BU CİHAZDAKİ ÖZEL API PROFİLLERİ —"
+                labels += profiles.map { (if (it.enabled) "● " else "○ ") + it.name + " — " + it.model }
+            } else labels += "Bu cihazda özel API profili yok."
+
+            val serverCount = if (serverProviders.isNotEmpty()) serverProviders.size else 1
+            AlertDialog.Builder(this@ChatActivity)
+                .setTitle("API Yönetimi")
+                .setItems(labels.toTypedArray()) { _, which ->
+                    val localIndex = which - serverCount - 1
+                    if (profiles.isNotEmpty() && localIndex in profiles.indices) showApiDetails(profiles[localIndex])
+                }
+                .setPositiveButton("＋ Yeni API ekle") { _, _ -> editApiProfile(null) }
+                .setNegativeButton("Kapat", null)
+                .show()
         }
     }
 
