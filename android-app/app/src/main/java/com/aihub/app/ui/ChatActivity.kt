@@ -74,8 +74,8 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         appendToChat("VT AI'ya hoş geldiniz!\nSorunuzu yazabilir veya mikrofonla söyleyebilirsiniz. İnternet araması için 'İnternette ara: ...' deyin.\n\n")
         binding.btnSend.setOnClickListener { sendMessage() }
         binding.btnApiSettings.setOnClickListener { showApiManager() }
-        binding.btnCopyChat.setOnClickListener { copyChat() }
-        binding.btnExportAnswer.setOnClickListener { showExportOptions() }
+        findViewById<View>(com.aihub.app.R.id.btnCopyChat).setOnClickListener { copyChat() }
+        findViewById<View>(com.aihub.app.R.id.btnExportAnswer).setOnClickListener { showExportOptions() }
         binding.btnAttach.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
         binding.btnVoice.setOnClickListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
