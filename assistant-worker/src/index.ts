@@ -278,7 +278,7 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
   // Excel'e yeni kayıt/kelime ekleme: find/replace yerine gerçek satır ekleme.
   if (ext === "xlsx" && /(?:ekle|ilave et|kat|artır|arttir)/i.test(instruction)) {
     const book = XLSX.read(source.bytes, { type: "array", cellStyles: true });
-    const requestedCount = Number(instruction.match(/\\b(\\d{1,3})\\s*(?:tane|adet|yeni)?\\s*(?:kelime|kayıt|satır|satir)/i)?.[1] || instruction.match(/\\b(\\d{1,3})\\s*(?:yeni )?(?:kelime|kayıt|satır|satir)/i)?.[1] || 10);
+    const requestedCount = Number(instruction.match(/\b(\d{1,3})\s*(?:(?:tane|adet)\s*)?(?:daha\s*)?(?:yeni\s*)?(?:kelime|kayıt|satır|satir)/i)?.[1] || 10);
     const count = Math.max(1, Math.min(requestedCount, 100));
     const targets = book.SheetNames.map(name => {
       const sheet = book.Sheets[name];
@@ -298,7 +298,7 @@ Mevcut kayıtları tekrar etme. Kelime listesi ise dosyanın dil çiftine, sütu
 Yalnızca geçerli JSON döndür: {"sheet":"sayfa adı","rows":[["sütun1","sütun2"]],"summary":"..."}
 rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak ${count} satır üret. Markdown kod çiti veya açıklama ekleme.`;
     const rawAppend = await callProvider(env, provider, appendPrompt);
-    const cleanAppend = rawAppend.replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "").trim();
+    const cleanAppend = rawAppend.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
     const jsonStart = cleanAppend.indexOf("{");
     const jsonEnd = cleanAppend.lastIndexOf("}");
     if (jsonStart < 0 || jsonEnd <= jsonStart) throw new Error("Excel için yeni satır verisi geçerli JSON biçiminde alınamadı.");
