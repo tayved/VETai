@@ -282,8 +282,8 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
   if (!changes.length) throw new Error("AI, dosyada uygulanabilir ve doğrulanabilir bir değişiklik bulamadı.");
   if (ext === "docx" && zip) {
     let applied = 0;
-    const paragraphs = documentXml.replace(/<w:p(?:\\s[^>]*)?>[\\s\\S]*?<\\/w:p>/g, paragraph => {
-      let joined = [...paragraph.matchAll(/<w:t(\\s[^>]*)?>([\\s\\S]*?)<\\/w:t>/g)]
+    const paragraphs = documentXml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
+      let joined = [...paragraph.matchAll(/<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g)]
         .map(t => xmlDecode(t[2])).join("");
       if (!joined) return paragraph;
       let changed = false;
@@ -298,7 +298,7 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
             let inWhitespace = false;
             for (let i = 0; i < value.length; i++) {
               const ch = value[i];
-              if (/\\s/.test(ch)) {
+              if (/\s/.test(ch)) {
                 if (!inWhitespace) { result += " "; positions.push(i); }
                 inWhitespace = true;
               } else {
@@ -327,7 +327,7 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
       }
       if (!changed) return paragraph;
       let first = true;
-      return paragraph.replace(/<w:t(\\s[^>]*)?>([\\s\\S]*?)<\\/w:t>/g, (_all, attrs = "") => {
+      return paragraph.replace(/<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g, (_all, attrs = "") => {
         if (first) {
           first = false;
           return "<w:t" + attrs + ">" + xmlEncode(joined) + "</w:t>";
