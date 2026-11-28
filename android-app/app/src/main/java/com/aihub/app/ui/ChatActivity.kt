@@ -74,34 +74,67 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVoiceInput() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            appendToChat("Bu cihazda konuşma tanıma hizmeti bulunamadı.\n\n"); return
-        }
-        speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
-            setRecognitionListener(object : android.speech.RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { binding.btnVoice.text = "Dinliyorum…" }
+        try {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                appendToChat("Bu cihazda konuşma tanıma hizmeti bulunamadı. Google uygulamasını veya Speech Services by Google uygulamasını güncelleyin.\\n\\n")
+                return
+            }
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            speechRecognizer?.setRecognitionListener(object : android.speech.RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { if (!isFinishing && !isDestroyed) binding.btnVoice.text = "Dinliyorum…" }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { binding.btnVoice.text = "🎙 Konuş" }
-                override fun onError(error: Int) { binding.btnVoice.text = "🎙 Konuş"; appendToChat("Ses algılanamadı. Tekrar deneyebilirsiniz. (Kod: $error)\n\n") }
+                override fun onEndOfSpeech() { if (!isFinishing && !isDestroyed) binding.btnVoice.text = "🎙 Konuş" }
+                override fun onError(error: Int) {
+                    if (isFinishing || isDestroyed) return
+                    binding.btnVoice.text = "🎙 Konuş"
+                    appendToChat("Sesli komut alınamadı: ${speechErrorMessage(error)} (Kod: $error)\\n\\n")
+                }
                 override fun onResults(results: Bundle?) {
+                    if (isFinishing || isDestroyed) return
                     binding.btnVoice.text = "🎙 Konuş"
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                     if (spoken.isNotBlank()) { binding.etMessage.setText(spoken); sendMessage() }
+                    else appendToChat("Konuşmanız anlaşılamadı. Lütfen tekrar deneyin.\\n\\n")
                 }
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "VT AI'ya söyleyin")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            }
+            speechRecognizer?.startListening(intent)
+        } catch (e: Exception) {
+            binding.btnVoice.text = "🎙 Konuş"
+            appendToChat("Mikrofon başlatılamadı: ${e.localizedMessage ?: "Konuşma tanıma servisi yanıt vermedi"}. Cihazın mikrofon iznini ve Google konuşma hizmetini kontrol edin.\\n\\n")
+            try { speechRecognizer?.destroy() } catch (_: Exception) {}
+            speechRecognizer = null
         }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "VT AI'ya söyleyin")
-        }
-        speechRecognizer?.startListening(intent)
+    }
+
+    private fun speechErrorMessage(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "İnternet bağlantısı zaman aşımına uğradı"
+        SpeechRecognizer.ERROR_NETWORK -> "Konuşma tanıma için internet bağlantısı gerekli"
+        SpeechRecognizer.ERROR_AUDIO -> "Mikrofon sesine erişilemedi"
+        SpeechRecognizer.ERROR_SERVER -> "Konuşma tanıma sunucusu geçici hata verdi"
+        SpeechRecognizer.ERROR_CLIENT -> "Konuşma tanıma işlemi iptal edildi veya başlatılamadı"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Konuşma duyulmadı"
+        SpeechRecognizer.ERROR_NO_MATCH -> "Söyledikleriniz anlaşılamadı"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Konuşma tanıma servisi meşgul; birkaç saniye sonra deneyin"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mikrofon izni verilmemiş"
+        SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "Çok sık deneme yapıldı; biraz bekleyin"
+        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "Konuşma tanıma sunucusunun bağlantısı kesildi"
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "Türkçe konuşma tanıma desteklenmiyor"
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Türkçe dil paketi kullanılamıyor; Google konuşma hizmetini güncelleyin"
+        else -> "Bilinmeyen konuşma tanıma hatası"
     }
 
     private fun sendMessage() {
