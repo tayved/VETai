@@ -20,7 +20,7 @@ class ChatActivity : AppCompatActivity() {
         setContentView(binding.root)
         title = "VT AI"
 
-        appendToChat("VT AI'ya hoş geldiniz!\\nSorunuza göre en uygun yapay zekâ otomatik seçilir.\\n\\n")
+        appendToChat("VT AI'ya hoş geldiniz!\nSorunuza göre en uygun yapay zekâ otomatik seçilir.\n\n")
 
         binding.btnSend.setOnClickListener { sendMessage() }
 
@@ -38,18 +38,18 @@ class ChatActivity : AppCompatActivity() {
         val userMessage = binding.etMessage.text?.toString()?.trim().orEmpty()
         if (userMessage.isEmpty() || !binding.btnSend.isEnabled) return
 
-        appendToChat("Siz: $userMessage\\n\\n")
+        appendToChat("Siz: $userMessage\n\n")
         binding.etMessage.text?.clear()
         binding.btnSend.isEnabled = false
         binding.progressBar.visibility = View.VISIBLE
 
         lifecycleScope.launch {
             try {
-                val context = conversation.takeLast(8).joinToString("\\n") { (role, text) ->
+                val context = conversation.takeLast(8).joinToString("\n") { (role, text) ->
                     (if (role == "assistant") "VT AI" else "Kullanıcı") + ": " + text
                 }
                 val prompt = if (context.isBlank()) userMessage
-                    else "Önceki konuşma:\\n$context\\n\\nYeni kullanıcı mesajı: $userMessage"
+                    else "Önceki konuşma:\n$context\n\nYeni kullanıcı mesajı: $userMessage"
 
                 val result = ApiClient.chat(prompt, "auto")
                 val answer = result.optString("answer").ifBlank { "Yanıt alınamadı." }
@@ -63,11 +63,11 @@ class ChatActivity : AppCompatActivity() {
                     append("VT AI — ")
                     append(provider.uppercase())
                     if (model.isNotBlank()) append(" / ").append(model)
-                    if (reason.isNotBlank()) append("\\nSeçim nedeni: ").append(reason)
+                    if (reason.isNotBlank()) append("\nSeçim nedeni: ").append(reason)
                 }
-                appendToChat("$info\\n$answer\\n\\n")
+                appendToChat("$info\n$answer\n\n")
             } catch (e: Exception) {
-                appendToChat("Bağlantı hatası: ${e.message ?: "Bilinmeyen hata"}\\n\\n")
+                appendToChat("Bağlantı hatası: ${e.message ?: "Bilinmeyen hata"}\n\n")
             } finally {
                 binding.btnSend.isEnabled = true
                 binding.progressBar.visibility = View.GONE
