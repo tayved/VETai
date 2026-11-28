@@ -166,18 +166,18 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         val encoded = item.optString("data")
                         if (encoded.isNotBlank()) appendDownloadCard(filename, mimeType, encoded)
                     }
-                    appendToChat("\\n")
+                    appendToChat("\n")
                 } else {
                     addChatBubble("$info\n$answer", false)
                     val sources = result.optJSONArray("sources")
                     if (sources != null && sources.length() > 0) {
-                        appendToChat("\\nKaynaklar:\\n")
+                        appendToChat("\nKaynaklar:\n")
                         for (i in 0 until sources.length()) {
                             val item = sources.optJSONObject(i) ?: continue
-                            appendToChat("• ${item.optString("title")} — ${item.optString("url")}\\n")
+                            appendToChat("• ${item.optString("title")} — ${item.optString("url")}\n")
                         }
                     }
-                    appendToChat("\\n")
+                    appendToChat("\n")
                 }
             } catch (e: Exception) {
                 appendToChat("Bağlantı/arama hatası: ${e.message ?: "Bilinmeyen hata"}\n\n")
@@ -433,9 +433,9 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun appendDownloadCard(filename: String, mimeType: String, base64: String) {
         val safeName = filename.replace("/", "_").replace("\\", "_")
-        chatHistory.append("VT AI: 📄 ").append(filename).append(" — İndirmek için dokunun\\n")
+        chatHistory.append("VT AI: 📄 ").append(filename).append(" — İndirmek için dokunun\n")
         val card = TextView(this).apply {
-            text = "📄  $filename\\n⬇  İndirmek için dokunun"
+            text = "📄  $filename\n⬇  İndirmek için dokunun"
             textSize = 14f
             setTextColor(Color.rgb(38, 83, 151))
             setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -495,7 +495,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun addChatBubble(text: String, isUser: Boolean) {
         val clean = text.trim()
         if (clean.isBlank()) return
-        chatHistory.append(if (isUser) "Siz: " else "VT AI: ").append(clean).append("\\n\\n")
+        chatHistory.append(if (isUser) "Siz: " else "VT AI: ").append(clean).append("\n\n")
         val bubble = TextView(this).apply {
             this.text = clean
             textSize = 15f
