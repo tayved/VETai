@@ -147,9 +147,28 @@ export default {
       return Response.json({ success: false, error: "Endpoint bulunamadı." }, { status: 404, headers: cors });
 
     try {
-      const body = await request.json() as { message?: string; provider?: string; apiProfiles?: ManagedProfile[] };
-      const message = (body.message || "").trim();
-      if (!message) return Response.json({ success: false, error: "Mesaj boş olamaz." }, { status: 400, headers: cors });
+      const body = await request.json() as { message?: string; provider?: string; apiProfiles?: ManagedProfile[]; attachments?: { name?: string; mimeType?: string; size?: number; data?: string }[] };
+      let message = (body.message || "").trim();
+      const attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, 10) : [];
+      let totalBytes = 0;
+      const attachmentNotes: string[] = [];
+      for (const file of attachments) {
+        const name = String(file.name || "dosya").slice(0, 180);
+        const mime = String(file.mimeType || "application/octet-stream").toLowerCase();
+        const encoded = String(file.data || "");
+        if (!encoded || encoded.length > 6 * 1024 * 1024) throw new Error("Dosya verisi eksik veya dosya boyutu sınırı aşıldı.");
+        const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+        totalBytes += bytes.byteLength;
+        if (bytes.byteLength > 4 * 1024 * 1024 || totalBytes > 10 * 1024 * 1024) throw new Error("Dosya sınırı aşıldı (dosya başına 4 MB, toplam 10 MB).");
+        if (/^(text\/|application\/(json|xml))/.test(mime) || /\.(txt|csv|json|xml|md|log|html?)$/i.test(name)) {
+          const text = new TextDecoder().decode(bytes).slice(0, 30000);
+          attachmentNotes.push("\n\n[Dosya: " + name + "]\n" + text);
+        } else {
+          attachmentNotes.push("\n[Ek dosya: " + name + ", tür: " + mime + ". Bu dosya alındı ancak bu sürümde içeriği metne dönüştürülmedi.]");
+        }
+      }
+      if (attachmentNotes.length) message += "\n\nEkli dosyalar:" + attachmentNotes.join("");
+      if (!message.trim()) return Response.json({ success: false, error: "Mesaj veya dosya ekleyin." }, { status: 400, headers: cors });
 
       const managed = Array.isArray(body.apiProfiles) ? body.apiProfiles.slice(0, 10).find((p) => p && p.apiKey && p.endpoint && p.model) : undefined;
       if (managed) {
