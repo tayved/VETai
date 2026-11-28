@@ -166,8 +166,8 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("$name okunamadı.")
                     totalBytes += bytes.size
-                    if (bytes.size > 4 * 1024 * 1024 || totalBytes > 10 * 1024 * 1024)
-                        throw IllegalStateException("Dosya sınırı aşıldı. Her dosya en fazla 4 MB, toplam 10 MB olabilir.")
+                    if (bytes.size > 15 * 1024 * 1024 || totalBytes > 30 * 1024 * 1024)
+                        throw IllegalStateException("Dosya sınırı aşıldı. Her dosya en fazla 15 MB, toplam 30 MB olabilir.")
                     selectedAttachments.put(JSONObject().apply {
                         put("name", name); put("mimeType", mime); put("size", bytes.size)
                         put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
