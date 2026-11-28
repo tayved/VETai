@@ -161,11 +161,11 @@ async function extractAttachments(files: IncomingFile[]): Promise<{ text: string
       textParts.push("\n\n--- ZIP arşivi " + name + " ---\n" + (pieces.join("\n").slice(0,100000) || "Arşiv içinde okunabilir metin dosyası bulunamadı."));
       continue;
     }
-    if (["pdf","png","jpg","jpeg","webp","gif","bmp","heic","mp3","wav","m4a","aac","ogg","flac","mp4","mov","webm","mpeg","mpg"].includes(ext) ||
+    if (["pdf","png","jpg","jpeg","webp","gif","bmp","heic","tif","tiff","mp3","wav","m4a","aac","ogg","flac","aiff","aif","amr","opus","mp4","m4v","mov","webm","avi","mpeg","mpg","wmv","flv","3gp"].includes(ext) ||
         /^(image\/|audio\/|video\/|application\/pdf)/.test(mime)) {
       let mediaType = mime;
       if (mime === "application/octet-stream") {
-        const map: Record<string,string> = { pdf:"application/pdf", jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", webp:"image/webp", gif:"image/gif", mp3:"audio/mpeg", mp4:"video/mp4", mov:"video/quicktime", webm:"video/webm", wav:"audio/wav", m4a:"audio/mp4" };
+        const map: Record<string,string> = { pdf:"application/pdf", jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", webp:"image/webp", gif:"image/gif", bmp:"image/bmp", heic:"image/heic", tif:"image/tiff", tiff:"image/tiff", mp3:"audio/mpeg", wav:"audio/wav", m4a:"audio/mp4", aac:"audio/aac", ogg:"audio/ogg", flac:"audio/flac", aiff:"audio/aiff", aif:"audio/aiff", amr:"audio/amr", opus:"audio/opus", mp4:"video/mp4", m4v:"video/mp4", mov:"video/quicktime", webm:"video/webm", avi:"video/x-msvideo", mpeg:"video/mpeg", mpg:"video/mpeg", wmv:"video/x-ms-wmv", flv:"video/x-flv", "3gp":"video/3gpp" };
         mediaType = map[ext] || "application/octet-stream";
       }
       media.push({ mimeType: mediaType, data: data });
