@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
- android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="16dp" android:background="#F7F8FC">
+ android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="16dp" android:background="#F3F6FB">
  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="VT AI" android:textColor="#25345C" android:textSize="26sp" android:textStyle="bold" android:gravity="center" android:padding="8dp"/>
  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Türkçe yapay zekâ asistanınız" android:textColor="#70788C" android:textSize="13sp" android:gravity="center" android:paddingBottom="12dp"/>
  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sesli komut • Sesli yanıt • İnternet araması" android:textColor="#3457A4" android:textStyle="bold" android:textSize="13sp" android:gravity="center" android:padding="10dp" android:background="#E8EDFA" android:layout_marginBottom="10dp"/>
@@ -8,8 +8,8 @@
  <com.google.android.material.button.MaterialButton android:id="@+id/btnAttach" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="📎 Dosya Ekle" android:layout_marginBottom="4dp"/>
  <com.google.android.material.button.MaterialButton android:id="@+id/btnCopyChat" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="📋 Sohbeti Kopyala" android:layout_marginBottom="6dp"/>
  <TextView android:id="@+id/tvAttachments" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Dosya seçilmedi" android:textColor="#70788C" android:textSize="12sp" android:paddingBottom="6dp"/>
- <ScrollView android:id="@+id/scrollView" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="#FFFFFF" android:padding="14dp">
-  <TextView android:id="@+id/tvChat" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#202638" android:textSize="15sp" android:lineSpacingExtra="5dp" android:text="VT AI'ya hoş geldiniz!"/>
+ <ScrollView android:id="@+id/scrollView" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="#F3F6FB" android:fillViewport="true" android:padding="10dp">
+  <LinearLayout android:id="@+id/chatContainer" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="8dp"/>
  </ScrollView>
  <ProgressBar android:id="@+id/progressBar" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:visibility="gone" android:layout_margin="8dp"/>
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="12dp">
