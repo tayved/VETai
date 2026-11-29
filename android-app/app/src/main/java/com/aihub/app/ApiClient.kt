@@ -122,8 +122,8 @@ object ApiClient {
         }
         return chat(transcript, "gemini").optString("answer")
     }
-    suspend fun generateImage(prompt: String, width: Int = 1024, height: Int = 1024): String =
-        post("/media/image", JSONObject().apply { put("prompt", prompt); put("width", width); put("height", height) }).optString("key", "")
+    suspend fun generateImage(prompt: String, size: String = "1024x1024"): JSONObject =
+        post("/media/image", JSONObject().apply { put("prompt", prompt); put("size", size) })
     suspend fun generateVideo(prompt: String, duration: String = "10s"): String =
         post("/media/video", JSONObject().apply { put("prompt", prompt); put("duration", duration) }).optString("videoUrl", "")
     suspend fun generateAudio(text: String, voice: String = "asteria"): String =
