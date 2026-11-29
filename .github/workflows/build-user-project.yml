@@ -77,10 +77,20 @@ jobs:
             ROOT="project/$PROJECT_PATH"
           else
             ROOT="project"
+            # ZIP files often contain one or more enclosing folders.
+            # Prefer the actual Gradle root instead of the extraction directory.
+            CANDIDATE="$(find project -type f \\( -name gradlew -o -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
+            if [ -n "$CANDIDATE" ]; then
+              ROOT="$(dirname "$CANDIDATE")"
+            else
+              CANDIDATE="$(find project -type f \\( -name build.gradle -o -name build.gradle.kts \\) ! -path '*/app/*' -print -quit)"
+              if [ -n "$CANDIDATE" ]; then ROOT="$(dirname "$CANDIDATE")"; fi
+            fi
           fi
           test -d "$ROOT" || { echo "Project folder not found"; exit 1; }
           echo "PROJECT_ROOT=$ROOT" >> "$GITHUB_ENV"
-          find "$ROOT" -maxdepth 4 \( -name gradlew -o -name build.gradle -o -name build.gradle.kts \) -print
+          echo "Selected Android project root: $ROOT"
+          find "$ROOT" -maxdepth 4 \( -name gradlew -o -name settings.gradle -o -name build.gradle -o -name build.gradle.kts \) -print
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
