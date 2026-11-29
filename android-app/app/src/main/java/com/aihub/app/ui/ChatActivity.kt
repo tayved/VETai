@@ -436,9 +436,9 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     else -> raw.replace(',', '.').toDouble()
                 }
             }
-            val timestamps = Regex("""(?<!\\d)(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:[.,]\\d+)?(?!\\d)""")
+            val timestamps = Regex("""(?<!\d)(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d+)?(?!\d)""")
                 .findAll(m).map { it.value }.toList()
-            val seconds = Regex("""(\\d+(?:[.,]\\d+)?)\\s*(?:saniye(?:den|yi|lik|ye)?|sn|s)\\b""")
+            val seconds = Regex("""(\d+(?:[.,]\d+)?)\s*(?:saniye(?:den|yi|lik|ye)?|sn|s)\b""")
                 .findAll(m).map { it.groupValues[1].replace(',', '.').toDoubleOrNull() ?: 0.0 }.toList()
             val start: Double
             val duration: Double
