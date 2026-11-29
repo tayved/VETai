@@ -66,15 +66,19 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val alarmMusicPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                ReminderStore.setMusicUri(this, uri.toString())
                 val name = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                     val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                     if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
-                } ?: "Seçilen müzik"
-                appendToChat("🎵 Alarm müziği kaydedildi: $name\nBundan sonraki hatırlatmalar bu müzikle çalacak.\n\n")
+                } ?: "alarm_muzigi"
+                val target = File(filesDir, "vt_ai_alarm_music")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Müzik dosyası okunamadı.")
+                if (!target.exists() || target.length() == 0L) throw IllegalStateException("Müzik dosyası boş.")
+                ReminderStore.setMusicUri(this, Uri.fromFile(target).toString())
+                appendToChat("🎵 Alarm müziği kaydedildi: $name\nMüzik uygulama içine kopyalandı; sonraki hatırlatmalarda kullanılacak.\n\n")
             } catch (e: Exception) {
-                appendToChat("Müzik seçilemedi: ${e.localizedMessage ?: "Dosyaya erişilemiyor"}\n\n")
+                appendToChat("Müzik kaydedilemedi: ${e.localizedMessage ?: "Dosyaya erişilemiyor"}\n\n")
             }
         }
     }
