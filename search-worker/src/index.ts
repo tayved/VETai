@@ -121,28 +121,18 @@ export default {
     try {
       // --- Web Arama (Web Search API) ---
       if (path === "/search" && request.method === "POST") {
-        const { query, provider, limit, byokAlias } = await request.json() as {
-          query: string;
-          provider?: "ceramic" | "exa" | "linkup";
-          limit?: number;
-          byokAlias?: string;
-        };
-
+        const { query, limit } = await request.json() as { query: string; limit?: number };
         if (!query?.trim()) {
           return Response.json({ success: false, message: "Arama metni boş olamaz." }, { status: 400 });
         }
-        const selectedProvider = provider ?? "exa";
-        const outcome = await searchWithFallback(env, query.trim(), limit ?? 5, selectedProvider, byokAlias);
-        const hadProviderResponse = outcome.attempts.some((a) => a.status === "ok" || a.status === "empty");
-
-        if (!outcome.results.length && !hadProviderResponse) {
+        const outcome = await searchWithFallback(env, query.trim(), limit ?? 5);
+        if (!outcome.results.length && outcome.attempts[0]?.status === "error") {
           return Response.json({
             success: false,
-            message: "Arama sağlayıcılarına bağlanılamadı. " + outcome.attempts.map((a) => `${a.provider}: ${a.message ?? a.status}`).join(" | "),
+            message: "Ücretsiz DuckDuckGo aramasına ulaşılamadı. " + (outcome.attempts[0].message ?? "Biraz sonra tekrar deneyin."),
             attempts: outcome.attempts,
           }, { status: 502 });
         }
-
         return Response.json({
           success: true,
           query: query.trim(),
@@ -155,57 +145,38 @@ export default {
 
       // --- Arama + AI Özetleme ---
       if (path === "/search-and-summarize" && request.method === "POST") {
-        const { query, provider, limit, byokAlias } = await request.json() as {
-          query: string;
-          provider?: "ceramic" | "exa" | "linkup";
-          limit?: number;
-          byokAlias?: string;
-        };
-
+        const { query, limit } = await request.json() as { query: string; limit?: number };
         if (!query?.trim()) {
           return Response.json({ success: false, message: "Arama metni boş olamaz." }, { status: 400 });
         }
-        const selectedProvider = provider ?? "exa";
-        const outcome = await searchWithFallback(env, query.trim(), limit ?? 6, selectedProvider, byokAlias);
+        const outcome = await searchWithFallback(env, query.trim(), limit ?? 6);
         const results = outcome.results;
-        const hadProviderResponse = outcome.attempts.some((a) => a.status === "ok" || a.status === "empty");
-
-        if (!results.length && !hadProviderResponse) {
+        if (!results.length && outcome.attempts[0]?.status === "error") {
           return Response.json({
             success: false,
-            message: "Arama sağlayıcılarına bağlanılamadı. Cloudflare AI Gateway sağlayıcı ayarlarını ve API anahtarlarını kontrol edin.",
+            message: "Ücretsiz DuckDuckGo aramasına ulaşılamadı. " + (outcome.attempts[0].message ?? "Biraz sonra tekrar deneyin."),
             attempts: outcome.attempts,
           }, { status: 502 });
         }
-
         if (results.length === 0) {
           return Response.json({
             success: true,
             query: query.trim(),
-            answer: "Arama sağlayıcılarına ulaşıldı ancak bu sorgu için sonuç bulunamadı. Daha kısa veya farklı kelimelerle tekrar deneyin.",
+            answer: "DuckDuckGo araması tamamlandı ancak bu sorgu için sonuç bulunamadı. Daha kısa veya farklı kelimelerle tekrar deneyin.",
             sources: [],
             provider: null,
             attempts: outcome.attempts,
           });
         }
-
         const context = results
           .map((r, i) => `[${i + 1}] ${r.title}\nURL: ${r.url}\n${r.description}`)
           .join("\n\n");
-
         const aiResult = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
           messages: [
-            {
-              role: "system",
-              content: "Sen bir araştırma asistanısın. Verilen web arama sonuçlarına dayanarak kullanıcının sorusunu cevapla. Cevabında kaynakları belirt.",
-            },
-            {
-              role: "user",
-              content: `Soru: ${query}\n\nWeb arama sonuçları:\n${context}`,
-            },
+            { role: "system", content: "Sen bir araştırma asistanısın. Verilen web arama sonuçlarına dayanarak kullanıcının sorusunu cevapla. Cevabında kaynakları belirt." },
+            { role: "user", content: `Soru: ${query}\n\nWeb arama sonuçları:\n${context}` },
           ],
         }) as { response?: string };
-
         return Response.json({
           success: true,
           query: query.trim(),
