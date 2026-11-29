@@ -32,14 +32,18 @@ class ImageActivity : AppCompatActivity() {
 
             lifecycleScope.launch {
                 try {
-                    val key = ApiClient.generateImage(prompt)
-                    if (key.isNotEmpty()) {
-                        val bytes = ApiClient.downloadBytes("/media/download/$key")
+                    val result = ApiClient.generateImage(prompt)
+                    val files = result.optJSONArray("files")
+                    val item = files?.optJSONObject(0)
+                    val encoded = item?.optString("data").orEmpty()
+                    if (encoded.isNotBlank()) {
+                        val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
                         val bitmap: Bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            ?: throw IllegalStateException("Oluşturulan görsel açılamadı.")
                         binding.ivImage.setImageBitmap(bitmap)
-                        binding.tvResult.text = "✅ Resim oluşturuldu\nAnahtar: $key"
+                        binding.tvResult.text = "✅ Resim oluşturuldu"
                     } else {
-                        binding.tvResult.text = "❌ Resim üretilemedi"
+                        binding.tvResult.text = result.optString("error", "❌ Resim üretilemedi")
                     }
                 } catch (e: Exception) {
                     binding.tvResult.text = "❌ Hata: ${e.message}"
