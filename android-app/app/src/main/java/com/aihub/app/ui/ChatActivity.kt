@@ -425,6 +425,44 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         if (m.contains("videodan ses") || m.contains("sesini çıkar") || m.contains("sesi çıkar")) return "extract_audio" to options
         if (m.contains("bilgilerini göster") || m.contains("özelliklerini göster") || m.contains("dosya bilgisi")) return "probe_media" to options
+
+        // Ses/video kırpma: zaman damgalarını (00:01:20) veya saniye ifadelerini anla.
+        if (listOf("kırp", "kes", "parçasını al", "böl", "trim").any { m.contains(it) }) {
+            fun toSeconds(raw: String): Double {
+                val parts = raw.replace(',', '.').split(":")
+                return when (parts.size) {
+                    3 -> parts[0].toDouble() * 3600 + parts[1].toDouble() * 60 + parts[2].toDouble()
+                    2 -> parts[0].toDouble() * 60 + parts[1].toDouble()
+                    else -> raw.replace(',', '.').toDouble()
+                }
+            }
+            val timestamps = Regex("""(?<!\\d)(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:[.,]\\d+)?(?!\\d)""")
+                .findAll(m).map { it.value }.toList()
+            val seconds = Regex("""(\\d+(?:[.,]\\d+)?)\\s*(?:saniye(?:den|yi|lik|ye)?|sn|s)\\b""")
+                .findAll(m).map { it.groupValues[1].replace(',', '.').toDoubleOrNull() ?: 0.0 }.toList()
+            val start: Double
+            val duration: Double
+            when {
+                timestamps.size >= 2 -> {
+                    start = toSeconds(timestamps[0])
+                    duration = toSeconds(timestamps[1]) - start
+                }
+                seconds.size >= 2 -> {
+                    start = seconds[0]
+                    duration = seconds[1]
+                }
+                seconds.size == 1 && listOf("ilk", "başından", "başlangıcından").any { m.contains(it) } -> {
+                    start = 0.0
+                    duration = seconds[0]
+                }
+                else -> return null
+            }
+            if (start < 0 || duration <= 0) return null
+            options.put("start", start)
+            options.put("duration", duration)
+            return "trim_media" to options
+        }
+
         if (m.contains("dönüştür") || m.contains("formatını değiştir") || m.contains("mp3 yap") || m.contains("mp4 yap")) {
             val format = when {
                 m.contains("mp3") -> "mp3"
