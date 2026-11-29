@@ -1066,7 +1066,7 @@ export default {
         const generated = await generateCodeFile(env, body.message || "");
         return Response.json({ success:true, provider:route.provider, answer:"İstediğin kod dosyasını oluşturdum. " + generated.summary, files:[{filename:generated.filename,mimeType:generated.mimeType,data:generated.data}], routing:"code-generation" }, { headers:{ "Content-Type":"application/json; charset=utf-8", ...cors } });
       }
-      const codeFixIntent = /(?:(?:projeyi|projedeki|kodları|kodlari|kodu|kaynak kodu)\s*)?(?:otomatik\s*)?(?:düzelt|duzelt|onar|fix(?:le|leştir)?)(?:\s|$)|(?:hataları|hatalari)\s*(?:bulup\s*)?düzelt/i.test(body.message || "");
+      const codeFixIntent = /(?:hataları|hatalari|bugları|buglari|sorunları|sorunlari)[\\s\\S]{0,120}?(?:bul|tespit|belirle)[\\s\\S]{0,120}?(?:düzelt|duzelt|onar|gider)|(?:düzelt|duzelt|onar|gider)[\\s\\S]{0,120}?(?:hata|bug|sorun)|(?:projeyi|projedeki|kodları|kodlari|kodu|kaynak kodu)[\\s\\S]{0,160}?(?:düzelt|duzelt|onar|fix)/i.test(body.message || "");
       const hasProjectCode = parsedFiles.originals.some(file => file.ext === "zip" || CODE_EXTENSIONS.has(file.ext));
       if (codeFixIntent && hasProjectCode) {
         const plan = await createProjectFixPlan(env, body.message || "", parsedFiles.originals);
@@ -1090,6 +1090,18 @@ export default {
         for (const provider of providers) {
           try {
             const answer = await callProvider(env, provider, instruction);
+            // Hata içeren kod incelemelerinde ayrıca onaylı düzeltme planı sun.
+            const detectedIssues = /(?:hata|bug|exception|crash|yanlış|eksik|çalışmay|bozuk|güvenlik açığı)/i.test(answer);
+            if (detectedIssues) {
+              const plan = await createProjectFixPlan(env, body.message || "Projede tespit edilen hataları düzelt", parsedFiles.originals);
+              if (plan.changes.length) {
+                return Response.json({
+                  success:true, provider:plan.provider, model:plan.model,
+                  answer:"Kod incelemesi tamamlandı. Hata tespit edildi ve düzeltme planı hazırlandı. " + plan.summary + "\\n\\n" + plan.changes.map((item,i)=>(i+1)+". "+item.path+": "+item.reason).join("\\n") + "\\n\\nOrijinal dosyalar korunuyor. Düzeltmeleri uygulamak için onayını bekliyorum.",
+                  routing:"code-fix-preview", fixPlan:{ summary:plan.summary, changes:plan.changes }
+                }, { headers:{ "Content-Type":"application/json; charset=utf-8", ...cors } });
+              }
+            }
             return Response.json({ success:true, provider, model:MODELS[provider], answer, routing:"code-analysis" }, { headers:{ "Content-Type":"application/json; charset=utf-8", ...cors } });
           } catch (error) {
             errors.push(provider + ": " + (error instanceof Error ? error.message : "Bilinmeyen hata"));
