@@ -425,9 +425,17 @@ class FileActivity : AppCompatActivity() {
         }
 
     private fun uniqueDownloadName(requestedName: String, directory: File? = null): String {
-        val cleanName = requestedName.substringAfterLast('/').substringAfterLast('\\')
-            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        var cleanName = requestedName.substringAfterLast('/').substringAfterLast('\\\\')
+            .replace(Regex("[\\\\/:*?\\"<>|]"), "_")
+            .trim()
             .ifBlank { "VT-AI-duzenlenmis-dosya" }
+
+        // Eski/harici kaydetme katmanından "dosya.docx(1)" gelirse
+        // uzantıdan önceki standart biçime dönüştür.
+        val misplacedSuffix = Regex("^(.*?)(\\\\.[^.]+)\\\\((\\\\d+)\\\\)$").matchEntire(cleanName)
+        if (misplacedSuffix != null) {
+            cleanName = "${misplacedSuffix.groupValues[1]}(${misplacedSuffix.groupValues[3]})${misplacedSuffix.groupValues[2]}"
+        }
 
         val dot = cleanName.lastIndexOf('.')
         val baseName = if (dot > 0) cleanName.substring(0, dot) else cleanName
@@ -435,25 +443,32 @@ class FileActivity : AppCompatActivity() {
 
         val existingNames = mutableSetOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // MediaStore'un yalnızca Downloads klasöründeki mevcut adlarını al.
+            // Gösterim adı ve klasör yolunu birlikte kontrol ederek çakışmayı kaçırma.
             contentResolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                arrayOf(OpenableColumns.DISPLAY_NAME),
-                "${MediaStore.MediaColumns.RELATIVE_PATH}=?",
-                arrayOf(Environment.DIRECTORY_DOWNLOADS + "/"),
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH),
+                null,
+                null,
                 null
             )?.use { cursor ->
-                val nameColumn = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val nameColumn = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val pathColumn = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
                 while (cursor.moveToNext()) {
-                    if (nameColumn >= 0) existingNames.add(cursor.getString(nameColumn))
+                    if (nameColumn >= 0 && pathColumn >= 0 &&
+                        cursor.getString(pathColumn)?.trimEnd('/') == Environment.DIRECTORY_DOWNLOADS) {
+                        existingNames.add(cursor.getString(nameColumn).lowercase(Locale.ROOT))
+                    }
                 }
             }
         } else {
-            directory?.listFiles()?.forEach { existingNames.add(it.name) }
+            directory?.listFiles()?.forEach { existingNames.add(it.name.lowercase(Locale.ROOT)) }
         }
 
         var candidate = cleanName
         var index = 1
-        while (candidate in existingNames || (directory != null && File(directory, candidate).exists())) {
+        while (candidate.lowercase(Locale.ROOT) in existingNames ||
+            (directory != null && File(directory, candidate).exists())) {
             candidate = "$baseName($index)$extension"
             index++
         }
