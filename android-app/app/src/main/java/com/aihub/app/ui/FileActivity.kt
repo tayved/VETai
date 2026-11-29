@@ -425,7 +425,7 @@ class FileActivity : AppCompatActivity() {
         }
 
     private fun uniqueDownloadName(requestedName: String, directory: File? = null): String {
-        val cleanName = requestedName.substringAfterLast('/').substringAfterLast('\\\\')
+        val cleanName = requestedName.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
             .ifBlank { "VT-AI-duzenlenmis-dosya" }
 
