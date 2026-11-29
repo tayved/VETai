@@ -62,8 +62,11 @@ async function searchWithFallback(
         continue;
       }
 
-      const payload = await response.json() as { results?: SearchResult[] };
-      const results = Array.isArray(payload.results) ? payload.results : [];
+      const payload = await response.json() as { items?: SearchResult[]; results?: SearchResult[] };
+      // Cloudflare Web Search API returns "items"; keep "results" for older compatible responses.
+      const results = Array.isArray(payload.items)
+        ? payload.items
+        : Array.isArray(payload.results) ? payload.results : [];
       attempts.push({ provider, status: results.length ? "ok" : "empty" });
       if (results.length) return { results, provider, attempts };
     } catch (error) {
@@ -113,7 +116,7 @@ export default {
         if (!outcome.results.length && !hadProviderResponse) {
           return Response.json({
             success: false,
-            message: "Arama sağlayıcılarına bağlanılamadı. Cloudflare AI Gateway sağlayıcı ayarlarını ve API anahtarlarını kontrol edin.",
+            message: "Arama sağlayıcılarına bağlanılamadı. " + outcome.attempts.map((a) => `${a.provider}: ${a.message ?? a.status}`).join(" | "),
             attempts: outcome.attempts,
           }, { status: 502 });
         }
