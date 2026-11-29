@@ -309,7 +309,7 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
     const plan = JSON.parse(cleanPlan) as PdfEditPlan;
     return editPdf(source, instruction, plan);
   }
-  if (!["txt", "csv", "md", "json", "xml", "html", "htm", "docx", "xlsx", "pptx"].includes(ext)) {
+  if (!["txt", "csv", "md", "json", "xml", "html", "htm", "docx", "xlsx", "pptx", ...CODE_EXTENSIONS].includes(ext)) {
     throw new Error("Bu dosya türünde düzenleme motoru henüz etkin değil. Dosya analiz edilebilir; gerçek düzenleme için ilgili medya işleme motoru gereklidir.");
   }
   let sourceText = "";
@@ -341,6 +341,7 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
     sourceText = new TextDecoder().decode(source.bytes);
   }
   if (!sourceText.trim()) throw new Error("Düzenlenecek metin bulunamadı.");
+  if (CODE_EXTENSIONS.has(ext)) return generateCodeFile(env, instruction, source);
 
   // Excel'e yeni kayıt/kelime ekleme: find/replace yerine gerçek satır ekleme.
   if (ext === "xlsx" && /(?:ekle|ilave et|kat|artır|arttir)/i.test(instruction)) {
@@ -611,6 +612,44 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
 
 type ManagedProfile = { id?: string; name?: string; endpoint?: string; model?: string; apiKey?: string };
 
+const CODE_EXTENSIONS = new Set(["py","js","mjs","cjs","ts","tsx","jsx","kt","kts","java","c","h","cpp","hpp","cs","go","rs","php","rb","sh","ps1","sql","css","scss","sass","less","json","xml","html","htm","vue","svelte","dart","swift","gradle","properties","yaml","yml","toml","ini","md"]);
+const CODE_MIME: Record<string,string> = {
+  py:"text/x-python", js:"text/javascript", mjs:"text/javascript", cjs:"text/javascript", ts:"text/typescript",
+  tsx:"text/typescript", jsx:"text/javascript", kt:"text/x-kotlin", kts:"text/x-kotlin", java:"text/x-java",
+  c:"text/x-c", h:"text/x-c", cpp:"text/x-c++", hpp:"text/x-c++", cs:"text/plain", go:"text/x-go",
+  rs:"text/plain", php:"application/x-httpd-php", rb:"text/plain", sh:"text/x-shellscript", ps1:"text/plain",
+  sql:"application/sql", css:"text/css", scss:"text/plain", sass:"text/plain", less:"text/plain",
+  json:"application/json", xml:"application/xml", html:"text/html", htm:"text/html", vue:"text/plain",
+  svelte:"text/plain", dart:"text/plain", swift:"text/plain", gradle:"text/plain", properties:"text/plain",
+  yaml:"application/yaml", yml:"application/yaml", toml:"application/toml", ini:"text/plain", md:"text/markdown"
+};
+
+async function generateCodeFile(env: Env, instruction: string, source?: OriginalAttachment): Promise<{ filename:string; mimeType:string; data:string; summary:string }> {
+  const requestedExt = source?.ext || (instruction.match(/\\b(py|python|js|javascript|ts|typescript|kt|kotlin|java|html|css|sql|json|go|rust|php|csharp|c\\+\\+)\\b/i)?.[1]?.toLowerCase() || "py");
+  const ext = requestedExt === "python" ? "py" : requestedExt === "javascript" ? "js" : requestedExt === "typescript" ? "ts" : requestedExt === "kotlin" ? "kt" : requestedExt === "rust" ? "rs" : requestedExt === "csharp" ? "cs" : requestedExt;
+  const filename = source?.name || ("VT-AI-olusturulan-kod." + (CODE_EXTENSIONS.has(ext) ? ext : "py"));
+  const original = source ? new TextDecoder().decode(source.bytes).slice(0,120000) : "";
+  const prompt = `Sen deneyimli bir yazılım mühendisisin. Kullanıcı talimatını uygula. ${source ? "Aşağıdaki mevcut dosyayı incele, istenen hataları düzelt veya geliştirmeleri yap. Var olan işlevleri koru ve gereksiz yeniden yazımdan kaçın." : "İstenen programı sıfırdan oluştur."}
+Kullanıcı isteği: ${instruction}
+Dosya adı: ${filename}
+Mevcut kaynak kodu:
+${original || "(Yeni dosya)"}
+Yalnızca dosyanın TAM ve çalışır kaynak kodunu döndür. Markdown kod çiti, açıklama, başlık veya özet ekleme. Gerekli hata kontrollerini ekle. Gizli anahtar, parola veya token uydurma ya da kaynak koda gömme; bunları ortam değişkenlerinden al. Kullanıcı birden fazla dosyalı proje isterse tek dosyada mümkün olan en iyi iskeleti oluştur ve eksik dosyaları açıklama alanında belirtmek yerine kod yorumlarında not et.`;
+  const preferred = chooseRoute(instruction).provider;
+  const providers = fallbackOrder(preferred).filter(p=>available(env,p));
+  const errors:string[]=[];
+  for (const provider of providers) {
+    try {
+      let code = (await callProvider(env,provider,prompt)).trim();
+      code = code.replace(/^\`\`\`[a-zA-Z0-9_+-]*\\s*/, "").replace(/\\s*\`\`\`$/, "").trim();
+      if (!code || code.length > 500000) throw new Error("Üretilen kod boş veya 500 KB sınırını aşıyor.");
+      const bytes = new TextEncoder().encode(code + "\\n");
+      return { filename, mimeType: CODE_MIME[ext] || "text/plain", data: bytesToBase64(bytes), summary: source ? "Kod dosyası güncellendi. Değişiklikleri uygulamadan önce test etmeni öneririm." : "Kod dosyası oluşturuldu. Çalıştırmadan önce kendi ortamında test et." };
+    } catch(e) { errors.push(provider + ": " + (e instanceof Error ? e.message : "bilinmeyen hata")); }
+  }
+  throw new Error("Kod dosyası oluşturulamadı. " + errors.join(" | "));
+}
+
 async function callManaged(profile: ManagedProfile, message: string): Promise<string> {
   const endpoint = (profile.endpoint || "").trim();
   const model = (profile.model || "").trim();
@@ -739,6 +778,12 @@ export default {
             routing: "file-edit",
           }, { status: 400, headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
         }
+      }
+      const codeGenerationIntent = /(?:kod\\s*(?:yaz|oluştur|uret|üret|geliştir)|program\\s*(?:yaz|oluştur|geliştir)|fonksiyon\\s*(?:yaz|oluştur)|script\\s*(?:yaz|oluştur))/i.test(body.message || "");
+      if (codeGenerationIntent && parsedFiles.originals.length === 0) {
+        const route = chooseRoute(body.message || "");
+        const generated = await generateCodeFile(env, body.message || "");
+        return Response.json({ success:true, provider:route.provider, answer:"İstediğin kod dosyasını oluşturdum. " + generated.summary, files:[{filename:generated.filename,mimeType:generated.mimeType,data:generated.data}], routing:"code-generation" }, { headers:{ "Content-Type":"application/json; charset=utf-8", ...cors } });
       }
       if (wantsEdit && parsedFiles.originals.length === 1) {
         const source = parsedFiles.originals[0];
