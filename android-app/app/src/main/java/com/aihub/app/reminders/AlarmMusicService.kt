@@ -21,7 +21,7 @@ class AlarmMusicService : Service() {
     private var audioManager: AudioManager? = null
     private var focusRequest: AudioFocusRequest? = null
     private var usingFallback = false
-    private val channelId = "vt_ai_alarm_music"
+    private val channelId = "vt_ai_alarm_music_silent_v2"
     private val notificationId = 9401
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -70,37 +70,38 @@ class AlarmMusicService : Service() {
                 setOnPreparedListener { mediaPlayer ->
                     try {
                         mediaPlayer.start()
-                    } catch (_: Exception) {
-                        retryWithDefaultAlarm()
-                    }
-                }
-                setOnErrorListener { _, _, _ ->
-                    if (!usingFallback) retryWithDefaultAlarm()
-                    else {
+                    } catch (error: Exception) {
+                        showPlaybackError(error)
                         stopMusic()
                         stopSelf()
                     }
+                }
+                setOnErrorListener { _, what, extra ->
+                    showPlaybackError(IllegalStateException("MediaPlayer hata kodu: $what/$extra"))
+                    stopMusic()
+                    stopSelf()
                     true
                 }
                 prepareAsync()
             }
-        } catch (_: Exception) {
-            if (selectedUri != null && !usingFallback) retryWithDefaultAlarm()
-            else {
-                stopMusic()
-                stopSelf()
-            }
+        } catch (error: Exception) {
+            if (selectedUri != null) showPlaybackError(error)
+            stopMusic()
+            stopSelf()
         }
     }
 
-    private fun retryWithDefaultAlarm() {
-        if (usingFallback) {
-            stopMusic()
-            stopSelf()
-            return
-        }
-        usingFallback = true
-        startPlayback(null)
+    private fun showPlaybackError(error: Exception) {
+        getSharedPreferences("vt_ai_reminders", MODE_PRIVATE).edit()
+            .putString("last_music_error", error.javaClass.simpleName + ": " + (error.message ?: "bilinmeyen hata"))
+            .apply()
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(notificationId, NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("VT AI: Alarm müziği çalınamadı")
+            .setContentText(error.localizedMessage ?: "Seçilen müzik dosyası açılamadı.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build())
     }
 
     private fun requestAlarmAudioFocus(attrs: AudioAttributes) {
@@ -122,9 +123,10 @@ class AlarmMusicService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(
-                NotificationChannel(channelId, "VT AI müzikli alarmlar", NotificationManager.IMPORTANCE_HIGH)
-            )
+            val channel = NotificationChannel(channelId, "VT AI müzikli alarmlar", NotificationManager.IMPORTANCE_LOW)
+            channel.setSound(null, null)
+            channel.enableVibration(false)
+            manager.createNotificationChannel(channel)
         }
     }
 
