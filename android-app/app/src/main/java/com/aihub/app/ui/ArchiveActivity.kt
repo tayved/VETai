@@ -351,16 +351,37 @@ class ArchiveActivity : AppCompatActivity() {
     }
 
     private fun copyEntry(source: File, target: File): Boolean {
+        if (!source.exists() || target.exists()) return false
+        val parent = target.parentFile ?: return false
         return try {
+            if (!parent.exists() && !parent.mkdirs()) return false
             if (source.isDirectory) {
-                if (!target.mkdirs()) return false
-                source.listFiles()?.all { child -> copyEntry(child, File(target, child.name)) } ?: true
+                val sourcePath = source.canonicalFile.toPath()
+                val targetPath = target.canonicalFile.toPath()
+                if (targetPath.startsWith(sourcePath)) return false
+                val staging = File(parent, ".${target.name}.copying-${System.nanoTime()}")
+                if (!staging.mkdir()) return false
+                val children = source.listFiles()
+                val copied = children != null && children.all { child ->
+                    copyEntry(child, File(staging, child.name))
+                }
+                if (copied && staging.renameTo(target)) true
+                else { staging.deleteRecursively(); false }
             } else {
-                target.parentFile?.mkdirs()
-                source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-                true
+                val staging = File.createTempFile(".vtai-copy-", ".tmp", parent)
+                try {
+                    source.inputStream().use { input ->
+                        staging.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (staging.renameTo(target)) true else { staging.delete(); false }
+                } catch (e: Exception) {
+                    staging.delete()
+                    throw e
+                }
             }
-        } catch (_: Exception) { target.deleteRecursively(); false }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun moveEntry(source: File, target: File): Boolean {
