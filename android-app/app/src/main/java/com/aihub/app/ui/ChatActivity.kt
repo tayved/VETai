@@ -199,7 +199,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val buildUrl = Regex("https://[^\\\\s]+?\\\\.zip(?:\\\\?[^\\\\s]*)?", RegexOption.IGNORE_CASE).find(userMessage)?.value
                 val mediaEdit = detectMediaEdit(userMessage, outgoingAttachments)
                 val imageRequest = detectImageRequest(userMessage, outgoingAttachments)
-                val result = if (buildTarget != null && buildUrl != null && outgoingAttachments.length() == 0)
+                var result = if (buildTarget != null && buildUrl != null && outgoingAttachments.length() == 0)
                     ApiClient.buildProject(buildUrl, buildTarget)
                     else if (buildTarget != null && outgoingAttachments.length() > 0)
                     ApiClient.chat(prompt, "auto", ApiConfigStore.toJson(this@ChatActivity), outgoingAttachments)
@@ -212,6 +212,13 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             mediaEdit.first, mediaEdit.second
                         )
                     } else ApiClient.chat(prompt, "auto", ApiConfigStore.toJson(this@ChatActivity), outgoingAttachments)
+                if (result.optString("routing") == "project-build") {
+                    val runId = result.optLong("buildRunId", 0L)
+                    if (runId > 0L) {
+                        addChatBubble("VT AI — DERLEME BAŞLATILDI\nProjen GitHub üzerinde derleniyor. İşlem tamamlandığında APK/EXE dosyasını otomatik olarak buraya ekleyeceğim.", false)
+                        result = ApiClient.waitForBuild(runId, buildTarget ?: "apk")
+                    }
+                }
                 val answer = result.optString("answer").ifBlank { "Yanıt alınamadı." }
                 val outputFiles = result.optJSONArray("files")
                 lastAnswer = answer
