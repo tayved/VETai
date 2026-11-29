@@ -57,10 +57,10 @@ async function readSearchPage(result: SearchResult): Promise<string> {
     if (!type.includes("text/html") && !type.includes("text/plain")) return "";
     const raw = await response.text();
     const cleaned = raw
-      .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
-      .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
-      .replace(/<noscript[\\s\\S]*?<\\/noscript>/gi, " ")
-      .replace(/<(nav|footer|header|svg|form)[^>]*>[\\s\\S]*?<\\/\\1>/gi, " ")
+      .replace(/<script[\s\\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\\S]*?<\/style>/gi, " ")
+      .replace(/<noscript[\s\\S]*?<\/noscript>/gi, " ")
+      .replace(/<(nav|footer|header|svg|form)[^>]*>[\s\\S]*?<\/\\1>/gi, " ")
       .replace(/<[^>]+>/g, " ");
     return stripTags(cleaned).slice(0, 6500);
   } catch {
