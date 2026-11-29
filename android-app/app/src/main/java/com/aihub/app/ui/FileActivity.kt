@@ -424,10 +424,45 @@ class FileActivity : AppCompatActivity() {
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
 
-    private fun saveToDownloads(filename: String, mimeType: String, bytes: ByteArray) {
-        val safeName = filename.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._-]"), "_")
+    private fun uniqueDownloadName(requestedName: String, directory: File? = null): String {
+        val cleanName = requestedName.substringAfterLast('/').substringAfterLast('\\\\')
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
             .ifBlank { "VT-AI-duzenlenmis-dosya" }
+
+        val dot = cleanName.lastIndexOf('.')
+        val baseName = if (dot > 0) cleanName.substring(0, dot) else cleanName
+        val extension = if (dot > 0) cleanName.substring(dot) else ""
+
+        val existingNames = mutableSetOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                "${MediaStore.MediaColumns.RELATIVE_PATH}=?",
+                arrayOf(Environment.DIRECTORY_DOWNLOADS + "/"),
+                null
+            )?.use { cursor ->
+                val nameColumn = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    if (nameColumn >= 0) existingNames.add(cursor.getString(nameColumn))
+                }
+            }
+        } else {
+            directory?.listFiles()?.forEach { existingNames.add(it.name) }
+        }
+
+        var candidate = cleanName
+        var index = 1
+        while (candidate in existingNames || (directory != null && File(directory, candidate).exists())) {
+            candidate = "$baseName($index)$extension"
+            index++
+        }
+        return candidate
+    }
+
+    private fun saveToDownloads(filename: String, mimeType: String, bytes: ByteArray) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val safeName = uniqueDownloadName(filename)
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, safeName)
                 put(MediaStore.Downloads.MIME_TYPE, mimeType)
@@ -436,11 +471,22 @@ class FileActivity : AppCompatActivity() {
             }
             val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("İndirme dosyası oluşturulamadı.")
-            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                ?: throw IllegalStateException("İşlenmiş dosya kaydedilemedi.")
-            contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: throw IllegalStateException("İşlenmiş dosya kaydedilemedi.")
+                contentResolver.update(uri, ContentValues().apply {
+                    put(MediaStore.Downloads.IS_PENDING, 0)
+                }, null, null)
+            } catch (e: Exception) {
+                contentResolver.delete(uri, null, null)
+                throw e
+            }
         } else {
-            val target = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), safeName)
+            val directory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?: throw IllegalStateException("İndirme klasörüne erişilemedi.")
+            if (!directory.exists()) directory.mkdirs()
+            val safeName = uniqueDownloadName(filename, directory)
+            val target = File(directory, safeName)
             FileOutputStream(target).use { it.write(bytes) }
         }
     }
