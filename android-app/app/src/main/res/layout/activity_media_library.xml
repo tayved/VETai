@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+ android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="VETA AI ASISTAN • MEDYA OYNATICI" android:textStyle="bold" android:textSize="19sp" android:padding="8dp"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+   <Button android:id="@+id/btnAudioTab" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="🎵 Müzikler"/>
+   <Button android:id="@+id/btnVideoTab" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="🎬 Videolar"/>
+  </LinearLayout>
+  <TextView android:id="@+id/tvMediaCount" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Medya dosyaları" android:textStyle="bold" android:padding="8dp"/>
+  <VideoView android:id="@+id/videoView" android:layout_width="match_parent" android:layout_height="230dp" android:visibility="gone" android:background="#000000"/>
+  <LinearLayout android:id="@+id/audioPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="8dp">
+   <TextView android:id="@+id/tvNowPlaying" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Bir müzik seçin" android:textStyle="bold" android:padding="8dp"/>
+   <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal">
+    <Button android:id="@+id/btnPrevious" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⏮ Önceki"/>
+    <Button android:id="@+id/btnPlayPause" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="▶ Çal"/>
+    <Button android:id="@+id/btnNext" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sonraki ⏭"/>
+   </LinearLayout>
+   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Ses seviyesi" android:paddingTop="8dp"/>
+   <SeekBar android:id="@+id/seekVolume" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progress="100"/>
+  </LinearLayout>
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Telefondaki erişilebilir medya dosyaları" android:textStyle="bold" android:padding="8dp"/>
+  <LinearLayout android:id="@+id/mediaList" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
+ </LinearLayout>
+</ScrollView>
