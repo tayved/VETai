@@ -660,7 +660,7 @@ async function githubApi(env: Env, path: string, init: RequestInit = {}): Promis
       "Accept": "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
       "User-Agent": "VT-AI",
-      ...(init.headers || {}),
+      ...(init.headers as Record<string, string> || {}),
     },
     signal: AbortSignal.timeout(30000),
   });
