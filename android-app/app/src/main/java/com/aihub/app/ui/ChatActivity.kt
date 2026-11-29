@@ -236,14 +236,14 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (!hasReminderIntent) return false
 
         val now = System.currentTimeMillis()
-        val relative = Regex("""(\\d+)\\s*(dakika|dk|saat)\\s+sonra""").find(normalized)
+        val relative = Regex("""(\d+)\s*(dakika|dk|saat)\s+sonra""").find(normalized)
         val triggerAt = if (relative != null) {
             val amount = relative.groupValues[1].toLongOrNull() ?: return false
             val multiplier = if (relative.groupValues[2] == "saat") 60L * 60L * 1000L else 60L * 1000L
             now + amount * multiplier
         } else {
-            val clock = Regex("""(?:saat\\s*)?(\\d{1,2})[:.](\\d{2})""").find(normalized)
-                ?: Regex("""saat\\s+(\\d{1,2})(?!\\d)""").find(normalized)
+            val clock = Regex("""(?:saat\s*)?(\d{1,2})[:.](\d{2})""").find(normalized)
+                ?: Regex("""saat\s+(\d{1,2})(?!\d)""").find(normalized)
                 ?: return false
             val hour = clock.groupValues[1].toIntOrNull() ?: return false
             val minute = clock.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
@@ -261,15 +261,15 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (triggerAt <= now) return false
 
         var reminderText = message
-            .replace(Regex("""(?i)\\d+\\s*(dakika|dk|saat)\\s+sonra"""), "")
-            .replace(Regex("""(?i)(?:yarın|bugün)?\\s*(?:saat\\s*)?\\d{1,2}(?:[:.]\\d{2})?"""), "")
-            .replace(Regex("""(?i)\\b(bana|beni|lütfen|alarm|kur|çalar|çal|hatırlat|hatırlatıcı|uyar|et|eder misin|eder misiniz)\\b"""), "")
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""(?i)\d+\s*(dakika|dk|saat)\s+sonra"""), "")
+            .replace(Regex("""(?i)(?:yarın|bugün)?\s*(?:saat\s*)?\d{1,2}(?:[:.]\d{2})?"""), "")
+            .replace(Regex("""(?i)\b(bana|beni|lütfen|alarm|kur|çalar|çal|hatırlat|hatırlatıcı|uyar|et|eder misin|eder misiniz)\b"""), "")
+            .replace(Regex("""\s+"""), " ")
             .trim(' ', '.', ',', '!', '?')
         if (reminderText.isBlank()) reminderText = "Hatırlatma zamanı."
-        val id = ReminderStore.add(this, triggerAt, reminderText)
+        ReminderStore.add(this, triggerAt, reminderText)
         val time = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR")).format(java.util.Date(triggerAt))
-        addChatBubble("⏰ Hatırlatma kuruldu.\\n$time\\n$reminderText", false)
+        addChatBubble("⏰ Hatırlatma kuruldu.\n$time\n$reminderText", false)
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermission.launch(POST_NOTIFICATIONS)
