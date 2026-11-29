@@ -202,7 +202,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val result = if (buildTarget != null && buildUrl != null && outgoingAttachments.length() == 0)
                     ApiClient.buildProject(buildUrl, buildTarget)
                     else if (buildTarget != null && outgoingAttachments.length() > 0)
-                    JSONObject().apply { put("success", true); put("answer", "Doğrudan yüklenen ZIP dosyasını derleme aktarımı henüz etkin değil. Şimdilik herkese açık HTTPS ZIP bağlantısı göndererek derleyebilirsin.") }
+                    ApiClient.chat(prompt, "auto", ApiConfigStore.toJson(this@ChatActivity), outgoingAttachments)
                     else if (webQuery != null) ApiClient.searchAndSummarize(webQuery)
                     else if (imageRequest != null) ApiClient.generateImage(imageRequest)
                     else if (mediaEdit != null) {
