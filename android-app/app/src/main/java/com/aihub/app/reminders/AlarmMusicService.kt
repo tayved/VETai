@@ -56,7 +56,11 @@ class AlarmMusicService : Service() {
                 val volume = ReminderStore.getVolume(this@AlarmMusicService).coerceIn(1, 100) / 100f
                 setVolume(volume, volume)
                 if (selectedUri != null) {
-                    setDataSource(this@AlarmMusicService, selectedUri)
+                    if (selectedUri.scheme == "file" && !selectedUri.path.isNullOrBlank()) {
+                        setDataSource(selectedUri.path!!)
+                    } else {
+                        setDataSource(this@AlarmMusicService, selectedUri)
+                    }
                 } else {
                     val defaultAlarm = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                         ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
