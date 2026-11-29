@@ -23,6 +23,61 @@ interface SearchResult {
   description: string;
 }
 
+type SearchProvider = "ceramic" | "exa" | "linkup";
+
+interface SearchAttempt {
+  provider: SearchProvider;
+  status: "ok" | "empty" | "error";
+  message?: string;
+}
+
+async function searchWithFallback(
+  env: Env,
+  query: string,
+  limit: number,
+  selectedProvider: SearchProvider,
+  byokAlias?: string,
+): Promise<{ results: SearchResult[]; provider: SearchProvider | null; attempts: SearchAttempt[] }> {
+  const providers: SearchProvider[] = [
+    selectedProvider,
+    ...(["exa", "linkup", "ceramic"] as SearchProvider[]).filter((p) => p !== selectedProvider),
+  ];
+  const attempts: SearchAttempt[] = [];
+
+  for (const provider of providers) {
+    try {
+      const params: Record<string, unknown> = {
+        gatewayId: "default",
+        query,
+        provider,
+        limit,
+      };
+      if (byokAlias) params.byokAlias = byokAlias;
+
+      const response = await env.AI.websearch(
+        params as Parameters<typeof env.AI.websearch>[0],
+      );
+      if (!response.ok) {
+        attempts.push({ provider, status: "error", message: `HTTP ${response.status}` });
+        continue;
+      }
+
+      const payload = await response.json() as { results?: SearchResult[] };
+      const results = Array.isArray(payload.results) ? payload.results : [];
+      attempts.push({ provider, status: results.length ? "ok" : "empty" });
+      if (results.length) return { results, provider, attempts };
+    } catch (error) {
+      attempts.push({
+        provider,
+        status: "error",
+        message: error instanceof Error ? error.message : "Bilinmeyen sağlayıcı hatası",
+      });
+    }
+  }
+
+  return { results: [], provider: null, attempts };
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -48,28 +103,28 @@ export default {
           byokAlias?: string;
         };
 
-        const selectedProvider = provider ?? "exa";
-
-        const searchParams: Record<string, unknown> = {
-          gatewayId: "default",
-          query,
-          provider: selectedProvider,
-          limit: limit ?? 5,
-        };
-
-        if (byokAlias) {
-          searchParams.byokAlias = byokAlias;
+        if (!query?.trim()) {
+          return Response.json({ success: false, message: "Arama metni boş olamaz." }, { status: 400 });
         }
+        const selectedProvider = provider ?? "exa";
+        const outcome = await searchWithFallback(env, query.trim(), limit ?? 5, selectedProvider, byokAlias);
+        const hadProviderResponse = outcome.attempts.some((a) => a.status === "ok" || a.status === "empty");
 
-        const response = await env.AI.websearch(searchParams as Parameters<typeof env.AI.websearch>[0]);
-
-        const results = await response.json() as { results?: SearchResult[] };
+        if (!outcome.results.length && !hadProviderResponse) {
+          return Response.json({
+            success: false,
+            message: "Arama sağlayıcılarına bağlanılamadı. Cloudflare AI Gateway sağlayıcı ayarlarını ve API anahtarlarını kontrol edin.",
+            attempts: outcome.attempts,
+          }, { status: 502 });
+        }
 
         return Response.json({
           success: true,
-          query,
-          provider: selectedProvider,
-          results: results.results ?? [],
+          query: query.trim(),
+          provider: outcome.provider,
+          results: outcome.results,
+          message: outcome.results.length ? undefined : "Bu sorgu için arama sonucu bulunamadı.",
+          attempts: outcome.attempts,
         });
       }
 
@@ -82,26 +137,31 @@ export default {
           byokAlias?: string;
         };
 
+        if (!query?.trim()) {
+          return Response.json({ success: false, message: "Arama metni boş olamaz." }, { status: 400 });
+        }
         const selectedProvider = provider ?? "exa";
+        const outcome = await searchWithFallback(env, query.trim(), limit ?? 6, selectedProvider, byokAlias);
+        const results = outcome.results;
+        const hadProviderResponse = outcome.attempts.some((a) => a.status === "ok" || a.status === "empty");
 
-        const searchParams: Record<string, unknown> = {
-          gatewayId: "default",
-          query,
-          provider: selectedProvider,
-          limit: limit ?? 5,
-        };
-
-        if (byokAlias) {
-          searchParams.byokAlias = byokAlias;
+        if (!results.length && !hadProviderResponse) {
+          return Response.json({
+            success: false,
+            message: "Arama sağlayıcılarına bağlanılamadı. Cloudflare AI Gateway sağlayıcı ayarlarını ve API anahtarlarını kontrol edin.",
+            attempts: outcome.attempts,
+          }, { status: 502 });
         }
 
-        const searchResponse = await env.AI.websearch(searchParams as Parameters<typeof env.AI.websearch>[0]);
-
-        const searchResults = await searchResponse.json() as { results?: SearchResult[] };
-        const results = searchResults.results ?? [];
-
         if (results.length === 0) {
-          return Response.json({ success: false, message: "Sonuç bulunamadı" });
+          return Response.json({
+            success: true,
+            query: query.trim(),
+            answer: "Arama sağlayıcılarına ulaşıldı ancak bu sorgu için sonuç bulunamadı. Daha kısa veya farklı kelimelerle tekrar deneyin.",
+            sources: [],
+            provider: null,
+            attempts: outcome.attempts,
+          });
         }
 
         const context = results
@@ -123,9 +183,11 @@ export default {
 
         return Response.json({
           success: true,
-          query,
+          query: query.trim(),
+          provider: outcome.provider,
           answer: aiResult.response,
           sources: results.map((r) => ({ title: r.title, url: r.url })),
+          attempts: outcome.attempts,
         });
       }
 
