@@ -394,13 +394,53 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun showAlarmSettings() {
-        val options = arrayOf("Müzik seç", "Alarm ses seviyesini ayarla")
+        val options = arrayOf("Müzik seç", "Alarm ses seviyesini ayarla", "Hatırlatmaları yönet")
         AlertDialog.Builder(this)
             .setTitle("Alarm ayarları")
             .setItems(options) { _, which ->
-                if (which == 0) alarmMusicPicker.launch(arrayOf("audio/*"))
-                else showAlarmVolumeDialog()
+                when (which) {
+                    0 -> alarmMusicPicker.launch(arrayOf("audio/*"))
+                    1 -> showAlarmVolumeDialog()
+                    2 -> showRemindersDialog()
+                }
             }
+            .show()
+    }
+
+    private fun showRemindersDialog() {
+        val items = ReminderStore.getAll(this)
+        if (items.length() == 0) {
+            appendToChat("Şu anda kayıtlı bir hatırlatma yok. Yeni bir hatırlatma kurmak için örneğin '30 dakika sonra ilacımı hatırlat' yazabilirsin.\\n\\n")
+            return
+        }
+        val formatter = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR"))
+        val labels = Array(items.length()) { index ->
+            val item = items.optJSONObject(index) ?: JSONObject()
+            val at = item.optLong("at")
+            val whenText = if (at > 0L) formatter.format(java.util.Date(at)) else "Tarih bilinmiyor"
+            "${index + 1}. $whenText\\n${item.optString("message", "Hatırlatma")}"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Kayıtlı hatırlatmalar")
+            .setItems(labels) { _, which ->
+                val selected = items.optJSONObject(which) ?: return@setItems
+                val id = selected.optInt("id")
+                val message = selected.optString("message", "Hatırlatma")
+                AlertDialog.Builder(this)
+                    .setTitle("Hatırlatmayı sil")
+                    .setMessage("“$message” hatırlatması iptal edilsin mi?")
+                    .setNegativeButton("Vazgeç", null)
+                    .setPositiveButton("İptal et") { _, _ ->
+                        ReminderStore.remove(this, id)
+                        appendToChat("Hatırlatma iptal edildi: $message\\n\\n")
+                    }
+                    .show()
+            }
+            .setPositiveButton("Tümünü iptal et") { _, _ ->
+                val count = ReminderStore.removeAll(this)
+                appendToChat("$count hatırlatma iptal edildi.\\n\\n")
+            }
+            .setNegativeButton("Kapat", null)
             .show()
     }
 
@@ -440,6 +480,15 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun handleReminderCommand(message: String): Boolean {
         val normalized = message.lowercase(Locale("tr", "TR"))
+        if (listOf("hatırlatmalarımı göster", "hatırlatıcılarımı göster", "hatırlatma listesi", "hatırlatmalarım").any { normalized.contains(it) }) {
+            showRemindersDialog()
+            return true
+        }
+        if (listOf("tüm hatırlatmaları iptal et", "bütün hatırlatmaları sil", "hatırlatmaları temizle", "tüm alarmları iptal et").any { normalized.contains(it) }) {
+            val count = ReminderStore.removeAll(this)
+            appendToChat("$count hatırlatma iptal edildi.\\n\\n")
+            return true
+        }
         val hasReminderIntent = listOf("hatırlat", "hatırlatıcı", "alarm kur", "alarm çal", "uyar").any { normalized.contains(it) }
         if (!hasReminderIntent) return false
 
