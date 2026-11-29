@@ -283,7 +283,8 @@ class ArchiveActivity : AppCompatActivity() {
             }
         }
         refresh()
-        toast("$imported dosya arşive eklendi. \${if (failed > 0) "$failed dosya eklenemedi." else ""}")
+        val resultMessage = if (failed > 0) "$imported dosya eklendi, $failed dosya eklenemedi." else "$imported dosya arşive eklendi."
+        toast(resultMessage)
     }
 
     private fun exportArchive(uri: Uri) {
