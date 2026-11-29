@@ -48,11 +48,23 @@ def run_command(cmd, timeout=240):
 
 def replace_docx(path: Path, old: str, new: str):
     doc = Document(path)
+    replacements = 0
+
     def update(paragraphs):
-        for p in paragraphs:
-            for run in p.runs:
-                if old in run.text:
-                    run.text = run.text.replace(old, new)
+        nonlocal replacements
+        for paragraph in paragraphs:
+            if not paragraph.runs:
+                continue
+            combined = "".join(run.text for run in paragraph.runs)
+            count = combined.count(old)
+            if count:
+                replacements += count
+                # Word may split a visible phrase across several formatting runs.
+                # Rebuild the paragraph text in the first run so cross-run matches work.
+                paragraph.runs[0].text = combined.replace(old, new)
+                for run in paragraph.runs[1:]:
+                    run.text = ""
+
     update(doc.paragraphs)
     for table in doc.tables:
         for row in table.rows:
@@ -61,6 +73,8 @@ def replace_docx(path: Path, old: str, new: str):
     for section in doc.sections:
         update(section.header.paragraphs)
         update(section.footer.paragraphs)
+    if replacements == 0:
+        raise HTTPException(400, "Aranan metin Word belgesinde bulunamadı. Metni önizlemeden kopyalayıp tekrar deneyin.")
     doc.save(path)
 
 def replace_xlsx(path: Path, old: str, new: str):
@@ -277,17 +291,37 @@ async def process_file(
             ext = suffix
             if ext == ".docx":
                 replace_docx(source, old, str(new))
+                output = workdir / "edited.docx"
+                shutil.copy2(source, output)
+            elif ext == ".doc":
+                # Older VT AI files were HTML documents carrying a .doc extension.
+                # Convert both those files and genuine legacy binary DOC files to DOCX
+                # before editing; never decode a binary DOC file as UTF-8 text.
+                if not TOOLS.get("libreoffice"):
+                    raise HTTPException(503, "Eski DOC dosyalarını düzenlemek için sunucuda LibreOffice gerekli.")
+                run_command([
+                    "libreoffice",
+                    "-env:UserInstallation=file://" + str(workdir / "lo-profile"),
+                    "--headless", "--convert-to", "docx", "--outdir", str(workdir), str(source)
+                ], timeout=240)
+                converted = workdir / "input.docx"
+                if not converted.exists() or converted.stat().st_size == 0:
+                    raise HTTPException(422, "DOC dosyası DOCX biçimine dönüştürülemedi. Dosya bozuk veya desteklenmeyen biçimde olabilir.")
+                replace_docx(converted, old, str(new))
+                output = workdir / "edited.docx"
+                shutil.copy2(converted, output)
             elif ext == ".xlsx":
                 replace_xlsx(source, old, str(new))
+                output = workdir / "edited.xlsx"
+                shutil.copy2(source, output)
             elif ext == ".pptx":
                 replace_pptx(source, old, str(new))
-            elif ext in {".doc", ".xls"}:
-                raw = source.read_text(encoding="utf-8", errors="replace")
-                source.write_text(raw.replace(old, str(new)), encoding="utf-8")
+                output = workdir / "edited.pptx"
+                shutil.copy2(source, output)
+            elif ext == ".xls":
+                raise HTTPException(415, "Eski XLS dosyaları henüz doğrudan düzenlenemiyor. Dosyayı XLSX olarak kaydedip tekrar deneyin.")
             else:
                 raise HTTPException(415, "Metin değiştirme DOC, DOCX, XLS ve XLSX dosyalarında desteklenir.")
-            output = workdir / ("edited" + suffix)
-            shutil.copy2(source, output)
 
         elif operation == "convert_office_pdf":
             if suffix not in {".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp"}:
