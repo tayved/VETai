@@ -34,11 +34,17 @@ class AlarmMusicService : Service() {
             releasePlayer()
             player = MediaPlayer().apply {
                 isLooping = true
+                val volume = ReminderStore.getVolume(this@AlarmMusicService).coerceIn(1, 100) / 100f
+                setVolume(volume, volume)
                 if (!uriText.isNullOrBlank()) {
                     val selectedUri = Uri.parse(uriText)
                     // İlk çalışan sürümdeki yöntem: sağlayıcının URI'sini doğrudan MediaPlayer'a ver.
                     if (selectedUri.scheme == "file" && !selectedUri.path.isNullOrBlank()) {
-                        setDataSource(selectedUri.path!!)
+                        val localFile = java.io.File(selectedUri.path!!)
+                        if (!localFile.exists() || localFile.length() < 128L || !localFile.canRead()) {
+                            throw IllegalStateException("Kayıtlı müzik dosyası bulunamadı veya okunamıyor.")
+                        }
+                        setDataSource(localFile.absolutePath)
                     } else {
                         setDataSource(this@AlarmMusicService, selectedUri)
                     }
