@@ -262,7 +262,16 @@ class FileActivity : AppCompatActivity() {
                         selectedMediaName, mime, Base64.encodeToString(bytes, Base64.NO_WRAP),
                         "extract_pdf_text", JSONObject()
                     ).optString("answer")
-                    "doc", "docx", "xls", "xlsx", "pptx" -> ApiClient.processMediaAttachment(
+                    "docx" -> try {
+                        ApiClient.processMediaAttachment(
+                            selectedMediaName, mime, Base64.encodeToString(bytes, Base64.NO_WRAP),
+                            "extract_office_text", JSONObject()
+                        ).optString("answer")
+                    } catch (serverError: Exception) {
+                        // Sunucu/Render 502 verirse DOCX metnini telefonda ZIP/XML içinden çıkar.
+                        extractDocxTextLocally(bytes)
+                    }
+                    "doc", "xls", "xlsx", "pptx" -> ApiClient.processMediaAttachment(
                         selectedMediaName, mime, Base64.encodeToString(bytes, Base64.NO_WRAP),
                         "extract_office_text", JSONObject()
                     ).optString("answer")
@@ -277,6 +286,42 @@ class FileActivity : AppCompatActivity() {
                 binding.progressBarFile.visibility = View.GONE
                 binding.btnPreviewMedia.isEnabled = true
             }
+        }
+    }
+
+    private fun extractDocxTextLocally(bytes: ByteArray): String {
+        val documentXml = java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+            var xml: String? = null
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.name == "word/document.xml") {
+                    xml = zip.readBytes().toString(Charsets.UTF_8)
+                    break
+                }
+            }
+            xml
+        } ?: throw IllegalStateException("Word belgesinin içeriği okunamadı.")
+
+        fun decodeXml(value: String): String = value
+            .replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&apos;", "'")
+            .replace("&amp;", "&")
+            .replace(Regex("&#(\\d+);")) { it.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: it.value }
+            .replace(Regex("&#x([0-9a-fA-F]+);")) { it.groupValues[1].toIntOrNull(16)?.toChar()?.toString() ?: it.value }
+
+        val paragraphs = Regex("<w:p(?:\\s[^>]*)?>(.*?)</w:p>", setOf(RegexOption.DOT_MATCHES_ALL))
+            .findAll(documentXml)
+            .map { paragraph ->
+                val part = paragraph.groupValues[1]
+                val text = Regex("<w:t(?:\\s[^>]*)?>(.*?)</w:t>", setOf(RegexOption.DOT_MATCHES_ALL))
+                    .findAll(part).joinToString("") { decodeXml(it.groupValues[1]) }
+                text
+            }
+            .filter { it.isNotBlank() }
+            .toList()
+
+        return paragraphs.joinToString("\\n").ifBlank {
+            "Word belgesinde görüntülenecek metin bulunamadı."
         }
     }
 
