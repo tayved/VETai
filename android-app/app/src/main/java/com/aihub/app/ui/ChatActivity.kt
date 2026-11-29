@@ -58,6 +58,21 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var lastAnswer = ""
     private var selectedAttachments = JSONArray()
     private val attachmentNames = mutableListOf<String>()
+    private val alarmMusicPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                ReminderStore.setMusicUri(this, uri.toString())
+                val name = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+                } ?: "Seçilen müzik"
+                appendToChat("🎵 Alarm müziği kaydedildi: $name\nBundan sonraki hatırlatmalar bu müzikle çalacak.\n\n")
+            } catch (e: Exception) {
+                appendToChat("Müzik seçilemedi: ${e.localizedMessage ?: "Dosyaya erişilemiyor"}\n\n")
+            }
+        }
+    }
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) attachFiles(uris) }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) appendToChat("Hatırlatma kuruldu; ancak bildirim izni kapalı olduğu için bildirimi göremeyebilirsin. Android ayarlarından VT AI bildirimlerine izin verebilirsin.\\n\\n")
@@ -86,6 +101,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         binding.btnApiSettings.setOnClickListener { showApiManager() }
         findViewById<View>(com.aihub.app.R.id.btnCopyChat).setOnClickListener { copyChat() }
         binding.btnAttach.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
+        findViewById<View>(com.aihub.app.R.id.btnAlarmMusic).setOnClickListener { alarmMusicPicker.launch(arrayOf("audio/*")) }
         binding.btnVoice.setOnClickListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
