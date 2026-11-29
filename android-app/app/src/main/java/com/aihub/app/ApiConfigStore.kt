@@ -12,7 +12,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class ApiProfile(val id:String,val name:String,val endpoint:String,val model:String,val apiKey:String,val enabled:Boolean=true)
+data class ApiProfile(val id:String,val name:String,val endpoint:String,val model:String,val apiKey:String,val enabled:Boolean=true,val tokenLimit:Long=0L,val tokensUsed:Long=0L,val renewalDate:String="")
 
 object ApiConfigStore {
     private const val PREFS="vt_ai_secure_api"
@@ -39,11 +39,11 @@ object ApiConfigStore {
     fun get(context:Context):List<ApiProfile> { return try {
         val raw=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getString(DATA,null) ?: return emptyList()
         val arr=JSONArray(decrypt(raw))
-        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { ApiProfile(it.optString("id"),it.optString("name"),it.optString("endpoint"),it.optString("model"),it.optString("apiKey"),it.optBoolean("enabled",true)) } }
+        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { ApiProfile(it.optString("id"),it.optString("name"),it.optString("endpoint"),it.optString("model"),it.optString("apiKey"),it.optBoolean("enabled",true),it.optLong("tokenLimit",0L),it.optLong("tokensUsed",0L),it.optString("renewalDate")) } }
     } catch (_:Exception) { emptyList() } }
     fun save(context:Context,profiles:List<ApiProfile>) {
         val arr=JSONArray()
-        profiles.forEach { p -> arr.put(JSONObject().apply { put("id",p.id);put("name",p.name);put("endpoint",p.endpoint);put("model",p.model);put("apiKey",p.apiKey);put("enabled",p.enabled) }) }
+        profiles.forEach { p -> arr.put(JSONObject().apply { put("id",p.id);put("name",p.name);put("endpoint",p.endpoint);put("model",p.model);put("apiKey",p.apiKey);put("enabled",p.enabled);put("tokenLimit",p.tokenLimit);put("tokensUsed",p.tokensUsed);put("renewalDate",p.renewalDate) }) }
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(DATA,encrypt(arr.toString())).apply()
     }
     fun toJson(context:Context):JSONArray {
