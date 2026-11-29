@@ -75,7 +75,11 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) attachFiles(uris) }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) appendToChat("Hatırlatma kuruldu; ancak bildirim izni kapalı olduğu için bildirimi göremeyebilirsin. Android ayarlarından VT AI bildirimlerine izin verebilirsin.\\n\\n")
+        requestInitialMicrophonePermission()
+        if (!granted) appendToChat("Bildirim izni verilmedi. Hatırlatıcı bildirimleri için Android ayarlarından izin verebilirsin.\\n\\n")
+    }
+    private val initialMicPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) appendToChat("Mikrofon izni verilmedi. Sesli komut özelliğini kullanmak istersen daha sonra mikrofon düğmesine dokunabilirsin.\\n\\n")
     }
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoiceInput() else appendToChat("Mikrofon izni verilmedi.\n\n")
@@ -110,11 +114,30 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (lastAnswer.isNotBlank()) textToSpeech?.speak(lastAnswer, TextToSpeech.QUEUE_FLUSH, null, "vt-ai-answer")
             else appendToChat("Henüz dinlenecek bir VT AI yanıtı yok.\n\n")
         }
+        requestInitialPermissions()
         binding.etMessage.setOnEditorActionListener { _, actionId, event ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
                 (event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_UP)) {
                 sendMessage(); true
             } else false
+        }
+    }
+
+    private fun requestInitialPermissions() {
+        val prefs = getSharedPreferences("vt_ai_setup", MODE_PRIVATE)
+        if (prefs.getBoolean("initial_permissions_requested", false)) return
+        prefs.edit().putBoolean("initial_permissions_requested", true).apply()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(POST_NOTIFICATIONS)
+        } else {
+            requestInitialMicrophonePermission()
+        }
+    }
+
+    private fun requestInitialMicrophonePermission() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            initialMicPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
@@ -332,10 +355,6 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         ReminderStore.add(this, triggerAt, reminderText)
         val time = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR")).format(java.util.Date(triggerAt))
         addChatBubble("⏰ Hatırlatma kuruldu.\n$time\n$reminderText", false)
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            notificationPermission.launch(POST_NOTIFICATIONS)
-        }
         return true
     }
 
