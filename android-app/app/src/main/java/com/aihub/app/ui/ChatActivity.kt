@@ -101,7 +101,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         binding.btnApiSettings.setOnClickListener { showApiManager() }
         findViewById<View>(com.aihub.app.R.id.btnCopyChat).setOnClickListener { copyChat() }
         binding.btnAttach.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
-        findViewById<View>(com.aihub.app.R.id.btnAlarmMusic).setOnClickListener { alarmMusicPicker.launch(arrayOf("audio/*")) }
+        findViewById<View>(com.aihub.app.R.id.btnAlarmMusic).setOnClickListener { showAlarmSettings() }
         binding.btnVoice.setOnClickListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -245,6 +245,52 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
 
+
+
+    private fun showAlarmSettings() {
+        val options = arrayOf("Müzik seç", "Alarm ses seviyesini ayarla")
+        AlertDialog.Builder(this)
+            .setTitle("Alarm ayarları")
+            .setItems(options) { _, which ->
+                if (which == 0) alarmMusicPicker.launch(arrayOf("audio/*"))
+                else showAlarmVolumeDialog()
+            }
+            .show()
+    }
+
+    private fun showAlarmVolumeDialog() {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+        }
+        val label = TextView(this).apply {
+            textSize = 16f
+            gravity = Gravity.CENTER
+        }
+        val slider = android.widget.SeekBar(this).apply {
+            max = 100
+            progress = ReminderStore.getVolume(this@ChatActivity)
+        }
+        fun updateLabel(value: Int) { label.text = "Ses seviyesi: %$value" }
+        updateLabel(slider.progress)
+        slider.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) { updateLabel(progress) }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {}
+        })
+        layout.addView(label)
+        layout.addView(slider)
+        AlertDialog.Builder(this)
+            .setTitle("Alarm ses seviyesi")
+            .setView(layout)
+            .setPositiveButton("Kaydet") { _, _ ->
+                ReminderStore.setVolume(this, slider.progress)
+                appendToChat("Alarm ses seviyesi %${slider.progress} olarak kaydedildi.\\n\\n")
+            }
+            .setNegativeButton("İptal", null)
+            .show()
+    }
 
     private fun handleReminderCommand(message: String): Boolean {
         val normalized = message.lowercase(Locale("tr", "TR"))
