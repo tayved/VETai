@@ -57,7 +57,7 @@ class MediaLibraryActivity : AppCompatActivity() {
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) {}
-        }
+        })
         if (hasMediaPermission()) loadMedia() else requestMediaPermission()
     }
 
