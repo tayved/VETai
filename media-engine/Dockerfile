@@ -19,5 +19,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py .
 RUN mkdir -p /tmp/vt-ai-media && chmod 700 /tmp/vt-ai-media
 
-EXPOSE 8080
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080"]
+# Render supplies PORT at runtime (default 10000). Bind to it instead of a fixed port.
+EXPOSE 10000
+CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT:-10000}"]
