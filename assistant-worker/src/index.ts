@@ -316,16 +316,16 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
   let documentXml = "";
   if (ext === "pptx") {
     zip = await JSZip.loadAsync(source.bytes);
-    const slideFiles = Object.keys(zip.files).filter(k => /^ppt\\/slides\\/slide\\d+\\.xml$/.test(k))
-      .sort((a,b) => Number(a.match(/slide(\\d+)/)?.[1] || 0) - Number(b.match(/slide(\\d+)/)?.[1] || 0));
+    const slideFiles = Object.keys(zip.files).filter(k => /^ppt\/slides\/slide\d+\.xml$/.test(k))
+      .sort((a,b) => Number(a.match(/slide(\d+)/)?.[1] || 0) - Number(b.match(/slide(\d+)/)?.[1] || 0));
     if (!slideFiles.length) throw new Error("PowerPoint sunumunda düzenlenebilir slayt bulunamadı.");
     const slideTexts: string[] = [];
     for (const slideFile of slideFiles) {
       const xml = await zip.file(slideFile)!.async("text");
-      const text = [...xml.matchAll(/<a:t(?:\\s[^>]*)?>([\\s\\S]*?)<\\/a:t>/g)].map(m => xmlDecode(m[1])).join(" ");
-      slideTexts.push("### " + slideFile + "\\n" + text);
+      const text = [...xml.matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g)].map(m => xmlDecode(m[1])).join(" ");
+      slideTexts.push("### " + slideFile + "\n" + text);
     }
-    sourceText = slideTexts.join("\\n");
+    sourceText = slideTexts.join("\n");
   } else if (ext === "docx") {
     zip = await JSZip.loadAsync(source.bytes);
     documentXml = await zip.file("word/document.xml")?.async("text") || "";
