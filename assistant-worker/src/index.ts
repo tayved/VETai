@@ -570,6 +570,20 @@ export default {
       message += parsedFiles.text;
       const media = parsedFiles.media;
       const wantsEdit = /(?:\bdüzenl(?:e|i)\w*|\bdüzelt\w*|\bdeğiştir\w*|\bgüncelle\w*|\btemizle\w*|\bsil\w*|\bekle\w*|\bbiçimlendir\w*|\bformatla\w*|\byeniden yaz\b|\bkes\b|\bkırp\w*|\bbirleştir\w*|\bböl\w*|\bdöndür\w*|\bçevir\w*|\bboyutlandır\w*|\bsıkıştır\w*|\barka plan\b|\bgürültü\b|\bses düzeyi\b|\baltyazı\b|\bfiltre\w*|\brenk\w*|\bsayfa ekle\b|\bsayfa çıkar\b|\bsayfa ayır\b|\bsayfaları ayır\b|\bsayfaları sırala\b|\bsayfa sıralamasını değiştir\b|\bpdf bilgilerini\b|\bpdf meta verilerini\b|\bdocx olarak\b|\bword formatında\b|\bdosya olarak (?:ver|gönder|oluştur)\b)/i.test(body.message || "");
+      // PDF düzenleme isteğinde dosya gerçekten eklenmiş ve PDF türünde olmalı.
+      // Dosya yokken sohbet modelinin düzenleme yapılmış gibi yanıt vermesini engelle.
+      if (/\\bpdf\\b/i.test(body.message || "") && wantsEdit) {
+        const pdfFiles = parsedFiles.originals.filter(file => file.ext === "pdf");
+        if (pdfFiles.length === 0) {
+          return Response.json({
+            success: false,
+            error: parsedFiles.originals.length > 0
+              ? "PDF düzenleme isteği algılandı ancak eklenen dosyalar arasında PDF bulunamadı. Lütfen PDF dosyasını sohbete ekleyin."
+              : "PDF dosyası eklenmemiş. Lütfen önce düzenlemek istediğiniz PDF dosyasını yükleyin, ardından komutunuzu gönderin.",
+            routing: "file-edit",
+          }, { status: 400, headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+        }
+      }
       if (wantsEdit && parsedFiles.originals.length === 1) {
         const source = parsedFiles.originals[0];
         // Dosya içeriğindeki yıllar/kelimeler otomatik sohbet yönlendirmesini etkilemesin.
