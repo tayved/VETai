@@ -158,14 +158,23 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (reason.isNotBlank()) append("\nSeçim nedeni: ").append(reason)
                 }
                 if (outputFiles != null && outputFiles.length() > 0) {
-                    addChatBubble("VT AI — DOSYA İŞLEMİ TAMAMLANDI", false)
+                    addChatBubble("VT AI — DOSYA İŞLEMİ TAMAMLANDI\n$answer", false)
+                    var downloadableCount = 0
                     for (i in 0 until outputFiles.length()) {
                         val item = outputFiles.optJSONObject(i) ?: continue
-                        val filename = item.optString("filename", "VT-AI-dosyasi")
-                        val mimeType = item.optString("mimeType", "application/octet-stream")
-                        val encoded = item.optString("data")
-                        if (encoded.isNotBlank()) appendDownloadCard(filename, mimeType, encoded)
+                        val filename = item.optString("filename").ifBlank { item.optString("name", "VT-AI-dosyasi") }
+                        val mimeType = item.optString("mimeType").ifBlank { "application/octet-stream" }
+                        val encoded = item.optString("data").ifBlank {
+                            item.optString("base64").ifBlank { item.optString("content") }
+                        }
+                        if (encoded.isNotBlank()) {
+                            appendDownloadCard(filename, mimeType, encoded)
+                            downloadableCount++
+                        } else {
+                            addChatBubble("Dosya bilgisi sunucudan geldi ancak dosya verisi boş. Dosya: $filename. Sunucu yanıtında 'data' alanı bulunmuyor; indirme bağlantısı oluşturulamadı.", false)
+                        }
                     }
+                    if (downloadableCount == 0) addChatBubble("İndirme bağlantısı oluşturulamadı; dosya verisi eksik.", false)
                     appendToChat("\n")
                 } else {
                     addChatBubble("$info\n$answer", false)
