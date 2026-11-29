@@ -66,15 +66,36 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val alarmMusicPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                ReminderStore.setMusicUri(this, uri.toString())
-                val name = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                    val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
-                } ?: "Seçilen müzik"
-                appendToChat("🎵 Alarm müziği kaydedildi: $name\\nİlk çalışan sürümdeki gibi müzik dosyasının kendi URI adresi kullanılacak.\\n\\n")
+                val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: "alarm_muzigi"
+                val mime = contentResolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty()
+                val originalExtension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                val extension = originalExtension.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) }
+                    ?: when (mime) {
+                        "audio/mpeg" -> "mp3"
+                        "audio/mp4", "audio/x-m4a" -> "m4a"
+                        "audio/aac" -> "aac"
+                        "audio/wav", "audio/x-wav" -> "wav"
+                        "audio/ogg" -> "ogg"
+                        "audio/flac" -> "flac"
+                        else -> throw IllegalStateException("Ses dosyasının biçimi belirlenemedi. MP3, M4A, WAV veya OGG seç.")
+                    }
+                val target = File(filesDir, "vt_ai_alarm_music.$extension")
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Müzik dosyası okunamadı.")
+                input.use { source ->
+                    FileOutputStream(target).use { output -> source.copyTo(output) }
+                }
+                if (!target.exists() || target.length() < 128L) {
+                    target.delete()
+                    throw IllegalStateException("Müzik dosyası eksik veya boş kopyalandı.")
+                }
+                filesDir.listFiles()?.filter { it.name.startsWith("vt_ai_alarm_music.") && it != target }?.forEach { it.delete() }
+                ReminderStore.setMusicUri(this, Uri.fromFile(target).toString())
+                appendToChat("🎵 Alarm müziği kaydedildi: $name\\nDosya uygulama içine kopyalandı (.$extension). Alarm artık bu yerel kopyayı kullanacak.\\n\\n")
             } catch (e: Exception) {
-                appendToChat("Müzik seçilemedi: ${e.localizedMessage ?: "Dosyaya erişilemiyor"}\\n\\n")
+                appendToChat("Müzik kaydedilemedi: ${e.localizedMessage ?: "Dosyaya erişilemiyor"}\\n\\n")
             }
         }
     }
