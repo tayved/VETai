@@ -3,10 +3,14 @@ package com.aihub.app
 import com.aihub.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import java.io.File
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipInputStream
 import android.util.Base64
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -110,6 +114,43 @@ object ApiClient {
         }
     }
 
+    suspend fun waitForBuild(runId: Long, target: String): JSONObject {
+        val expectedExt = if (target.equals("exe", true)) ".exe" else ".apk"
+        repeat(180) {
+            delay(3000)
+            val status = JSONObject(get("/build/status/$runId"))
+            if (status.optString("status") == "completed") {
+                if (status.optString("conclusion") != "success") throw IOException("Derleme başarısız oldu. Ayrıntılar: ${status.optString("runUrl")}")
+                val artifactId = status.optLong("artifactId", 0L)
+                if (artifactId <= 0L) throw IOException("Derleme tamamlandı ancak çıktı dosyası bulunamadı.")
+                val archive = downloadBytes("/build/download/$artifactId")
+                if (archive.isEmpty()) throw IOException("Derleme çıktısı boş geldi.")
+                ZipInputStream(ByteArrayInputStream(archive)).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        val filename = entry.name.substringAfterLast('/')
+                        if (!entry.isDirectory && filename.lowercase().endsWith(expectedExt)) {
+                            val output = ByteArrayOutputStream()
+                            zip.copyTo(output)
+                            val bytes = output.toByteArray()
+                            if (bytes.size > 60 * 1024 * 1024) throw IOException("Derlenen dosya 60 MB sınırını aşıyor.")
+                            val mime = if (expectedExt == ".apk") "application/vnd.android.package-archive" else "application/vnd.microsoft.portable-executable"
+                            return JSONObject().apply {
+                                put("success", true); put("provider", "GitHub Actions"); put("routing", "project-build")
+                                put("answer", "Derleme başarıyla tamamlandı. $filename dosyasını aşağıdan indirebilirsin.")
+                                put("files", JSONArray().put(JSONObject().apply {
+                                    put("filename", filename); put("mimeType", mime); put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                                }))
+                            }
+                        }
+                        zip.closeEntry()
+                    }
+                }
+                throw IOException("Derleme arşivinde $expectedExt dosyası bulunamadı.")
+            }
+        }
+        throw IOException("Derleme 9 dakika içinde tamamlanmadı. GitHub Actions üzerinden durumunu kontrol edebilirsin.")
+    }
     suspend fun buildProject(sourceUrl: String, target: String, projectPath: String = "", entryFile: String = ""): JSONObject =
         post("/build/dispatch", JSONObject().apply {
             put("sourceUrl", sourceUrl); put("target", target)
