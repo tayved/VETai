@@ -12,6 +12,7 @@ interface Env {
   XAI_API_KEY?: string;
   MEDIA_ENGINE_URL?: string;
   MEDIA_ENGINE_TOKEN?: string;
+  GITHUB_TOKEN?: string;
   AI?: { run(model: string, inputs: { prompt: string; steps?: number }): Promise<{ image?: string }> };
 }
 
@@ -692,6 +693,34 @@ export default {
     }
     if (url.pathname === "/" && request.method === "GET") {
       return Response.json({ success: true, name: "VT AI Multi-Provider API", endpoint: "POST /chat", routing: "automatic" }, { headers: cors });
+    }
+
+    // GitHub Actions ücretsiz derleme işini güvenli biçimde başlatır.
+    if (url.pathname === "/build/dispatch" && request.method === "POST") {
+      if (!env.GITHUB_TOKEN) return Response.json({ success:false, error:"GitHub bağlantısı henüz yapılandırılmadı. Worker için GITHUB_TOKEN secret eklenmeli." }, { status:503, headers:cors });
+      try {
+        const body = await request.json() as { sourceUrl?:string; target?:string; projectPath?:string; entryFile?:string };
+        const sourceUrl = String(body.sourceUrl || "").trim();
+        const target = String(body.target || "").toLowerCase();
+        let parsed: URL;
+        try { parsed = new URL(sourceUrl); } catch { throw new Error("Geçerli bir ZIP bağlantısı girin."); }
+        if (parsed.protocol !== "https:" || !parsed.hostname || !/\\.zip$/i.test(parsed.pathname)) throw new Error("Yalnızca HTTPS üzerinden erişilebilen ZIP dosyaları kabul edilir.");
+        if (!["apk","exe"].includes(target)) throw new Error("Hedef apk veya exe olmalıdır.");
+        const inputs: Record<string,string> = { source_url: sourceUrl, target };
+        if (body.projectPath) inputs.project_path = String(body.projectPath).slice(0,180);
+        if (body.entryFile) inputs.entry_file = String(body.entryFile).slice(0,180);
+        const dispatch = await fetch("https://api.github.com/repos/tayved/VETai/actions/workflows/build-user-project.yml/dispatches", {
+          method:"POST", headers:{ "Authorization": "Bearer " + env.GITHUB_TOKEN, "Accept":"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28", "Content-Type":"application/json", "User-Agent":"VT-AI" },
+          body:JSON.stringify({ ref:"main", inputs }), signal:AbortSignal.timeout(20000)
+        });
+        if (dispatch.status !== 204) {
+          const detail = (await dispatch.text()).slice(0,500);
+          return Response.json({ success:false, error:"GitHub derleme işi başlatılamadı.", details:"HTTP "+dispatch.status+" "+detail }, { status:502, headers:cors });
+        }
+        return Response.json({ success:true, answer:"Derleme işi GitHub Actions üzerinde başlatıldı. Durumu ve çıktı dosyasını GitHub Actions sayfasından takip edebilirsin.", workflowUrl:"https://github.com/tayved/VETai/actions/workflows/build-user-project.yml", target }, { headers:cors });
+      } catch (error) {
+        return Response.json({ success:false, error:error instanceof Error ? error.message : "Derleme isteği işlenemedi." }, { status:400, headers:cors });
+      }
     }
 
     // Render üzerinde çalışan medya motoruna güvenli geçiş.
