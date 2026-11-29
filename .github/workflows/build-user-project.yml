@@ -1,0 +1,158 @@
+name: Build User Project
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_url:
+        description: "Public ZIP URL or GitHub repository ZIP URL"
+        required: true
+        type: string
+      target:
+        description: "Build output"
+        required: true
+        type: choice
+        options:
+          - apk
+          - exe
+      project_path:
+        description: "Optional folder inside the ZIP (leave empty for project root)"
+        required: false
+        type: string
+      entry_file:
+        description: "Python entry file for EXE builds (optional, e.g. main.py)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    if: inputs.target == 'apk'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download project archive
+        env:
+          SOURCE_URL: ${{ inputs.source_url }}
+        run: |
+          python - <<'PY'
+          import os, urllib.parse
+          u = urllib.parse.urlparse(os.environ["SOURCE_URL"])
+          if u.scheme != "https" or not u.netloc:
+              raise SystemExit("Only public HTTPS ZIP URLs are accepted.")
+          PY
+          curl --fail --location --silent --show-error "$SOURCE_URL" -o project.zip
+          mkdir project
+          python - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile("project.zip")
+          for n in z.namelist():
+              p = n.replace("\\", "/")
+              if p.startswith("/") or any(x == ".." for x in p.split("/")):
+                  raise SystemExit("Unsafe ZIP path detected.")
+          z.extractall("project")
+          PY
+      - name: Select project directory
+        env:
+          PROJECT_PATH: ${{ inputs.project_path }}
+        run: |
+          if [ -n "$PROJECT_PATH" ]; then
+            ROOT="project/$PROJECT_PATH"
+          else
+            ROOT="project"
+          fi
+          test -d "$ROOT" || { echo "Project folder not found"; exit 1; }
+          echo "PROJECT_ROOT=$ROOT" >> "$GITHUB_ENV"
+          find "$ROOT" -maxdepth 4 \( -name gradlew -o -name build.gradle -o -name build.gradle.kts \) -print
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK components
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build APK
+        run: |
+          cd "$PROJECT_ROOT"
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --no-daemon
+          elif [ -f ./build.gradle ] || [ -f ./build.gradle.kts ]; then
+            wget -q https://services.gradle.org/distributions/gradle-8.10.2-bin.zip
+            unzip -q gradle-8.10.2-bin.zip
+            ./gradle-8.10.2/bin/gradle assembleDebug --no-daemon
+          else
+            echo "No Gradle Android project found in the selected folder."
+            exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/output"
+          find . -type f -path "*/build/outputs/apk/*/*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
+          test -n "$(find "$GITHUB_WORKSPACE/output" -name '*.apk' -print -quit)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VT-AI-APK
+          path: output/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  build-exe:
+    if: inputs.target == 'exe'
+    runs-on: windows-latest
+    steps:
+      - name: Download and extract project
+        shell: pwsh
+        env:
+          SOURCE_URL: ${{ inputs.source_url }}
+          PROJECT_PATH: ${{ inputs.project_path }}
+        run: |
+          $u = [Uri]$env:SOURCE_URL
+          if ($u.Scheme -ne "https") { throw "Only public HTTPS ZIP URLs are accepted." }
+          Invoke-WebRequest -Uri $env:SOURCE_URL -OutFile project.zip
+          New-Item -ItemType Directory -Force project | Out-Null
+          Expand-Archive -Path project.zip -DestinationPath project
+          $root = if ($env:PROJECT_PATH) { Join-Path "project" $env:PROJECT_PATH } else { "project" }
+          if (!(Test-Path $root -PathType Container)) { throw "Project folder not found." }
+          "PROJECT_ROOT=$((Resolve-Path $root).Path)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Build .NET EXE when a project file exists
+        shell: pwsh
+        run: |
+          $root = $env:PROJECT_ROOT
+          $proj = Get-ChildItem $root -Recurse -Filter *.csproj | Select-Object -First 1
+          if ($proj) {
+            dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o "$env:GITHUB_WORKSPACE\output"
+            "BUILD_KIND=dotnet" | Out-File -FilePath $env:GITHUB_ENV -Append
+          } else {
+            "BUILD_KIND=python" | Out-File -FilePath $env:GITHUB_ENV -Append
+          }
+      - name: Build Python EXE when no .NET project exists
+        if: env.BUILD_KIND == 'python'
+        shell: pwsh
+        env:
+          ENTRY_FILE: ${{ inputs.entry_file }}
+        run: |
+          $root = $env:PROJECT_ROOT
+          $entry = $env:ENTRY_FILE
+          if (!$entry) {
+            $candidate = Get-ChildItem $root -Recurse -Filter *.py | Where-Object { $_.Name -notin @("__init__.py", "setup.py") } | Select-Object -First 1
+            if (!$candidate) { throw "No .NET project or Python entry file was found." }
+            $entry = $candidate.FullName
+          } elseif (!(Test-Path (Join-Path $root $entry))) {
+            throw "Python entry file not found: $entry"
+          } else {
+            $entry = (Resolve-Path (Join-Path $root $entry)).Path
+          }
+          python -m pip install --upgrade pip pyinstaller
+          if (Test-Path (Join-Path $root "requirements.txt")) { python -m pip install -r (Join-Path $root "requirements.txt") }
+          New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\output" | Out-Null
+          python -m PyInstaller --noconfirm --clean --onefile --distpath "$env:GITHUB_WORKSPACE\output" $entry
+      - name: Verify EXE output
+        shell: pwsh
+        run: |
+          if (!(Test-Path "$env:GITHUB_WORKSPACE\output\*.exe")) { throw "Build completed without an EXE file." }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VT-AI-EXE
+          path: output/*.exe
+          if-no-files-found: error
+          retention-days: 7
