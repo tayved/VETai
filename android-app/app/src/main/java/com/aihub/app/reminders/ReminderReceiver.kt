@@ -16,6 +16,7 @@ object ReminderStore {
     private const val PREFS = "vt_ai_reminders"
     private const val KEY = "items"
     private const val CHANNEL = "vt_ai_reminders"
+    private const val MUSIC_PREF = "music_uri"
 
     private fun preferences(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -32,6 +33,9 @@ object ReminderStore {
         )
         alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
     }
+
+    fun setMusicUri(context: Context, uri: String?) { preferences(context).edit().putString(MUSIC_PREF, uri).apply() }
+    fun getMusicUri(context: Context): String? = preferences(context).getString(MUSIC_PREF, null)
 
     fun add(context: Context, atMillis: Long, message: String): Int {
         val id = (System.currentTimeMillis() and 0x7fffffff).toInt()
@@ -88,6 +92,14 @@ class ReminderReceiver : BroadcastReceiver() {
         val message = intent.getStringExtra("message") ?: "Hatırlatma zamanı."
         ReminderStore.remove(context, id)
         ReminderStore.notify(context, id, message)
+        val serviceIntent = Intent(context, AlarmMusicService::class.java).apply {
+            putExtra("message", message)
+            putExtra("music_uri", ReminderStore.getMusicUri(context))
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent)
+            else context.startService(serviceIntent)
+        } catch (_: Exception) { }
     }
 }
 
