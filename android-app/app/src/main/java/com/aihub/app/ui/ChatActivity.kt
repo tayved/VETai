@@ -438,11 +438,19 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             val timestamps = Regex("""(?<!\d)(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d+)?(?!\d)""")
                 .findAll(m).map { it.value }.toList()
-            val seconds = Regex("""(\d+(?:[.,]\d+)?)\s*(?:saniye(?:den|yi|lik|ye|sini|sinden|sine)?|saniyelik|sn|s)\b""")
+            // "ilk 15 saniyesini kes" gibi Türkçe çekimli ifadeleri doğrudan yakala.
+            // Unicode kelime sınırına bağlı kalmamak için saniye\w* kullanılır.
+            val firstDuration = Regex("""(?:ilk|başından|başlangıcından)\s*(\d+(?:[.,]\d+)?)\s*saniye\w*""")
+                .find(m)?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()
+            val seconds = Regex("""(\d+(?:[.,]\d+)?)\s*(?:saniye\w*|sn\b|s\b)""")
                 .findAll(m).map { it.groupValues[1].replace(',', '.').toDoubleOrNull() ?: 0.0 }.toList()
             val start: Double
             val duration: Double
             when {
+                firstDuration != null -> {
+                    start = 0.0
+                    duration = firstDuration
+                }
                 timestamps.size >= 2 -> {
                     start = toSeconds(timestamps[0])
                     duration = toSeconds(timestamps[1]) - start
