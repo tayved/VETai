@@ -1,0 +1,98 @@
+package com.aihub.app.reminders
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import org.json.JSONArray
+import org.json.JSONObject
+
+object ReminderStore {
+    private const val PREFS = "vt_ai_reminders"
+    private const val KEY = "items"
+    private const val CHANNEL = "vt_ai_reminders"
+
+    private fun preferences(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun schedule(context: Context, id: Int, atMillis: Long, message: String) {
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = "com.aihub.app.REMINDER_$id"
+            putExtra("id", id)
+            putExtra("message", message)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context, id, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
+    }
+
+    fun add(context: Context, atMillis: Long, message: String): Int {
+        val id = (System.currentTimeMillis() and 0x7fffffff).toInt()
+        schedule(context, id, atMillis, message)
+        val items = JSONArray(preferences(context).getString(KEY, "[]"))
+        items.put(JSONObject().put("id", id).put("at", atMillis).put("message", message))
+        preferences(context).edit().putString(KEY, items.toString()).apply()
+        return id
+    }
+
+    fun remove(context: Context, id: Int) {
+        val old = JSONArray(preferences(context).getString(KEY, "[]"))
+        val updated = JSONArray()
+        for (i in 0 until old.length()) {
+            val item = old.optJSONObject(i) ?: continue
+            if (item.optInt("id") != id) updated.put(item)
+        }
+        preferences(context).edit().putString(KEY, updated.toString()).apply()
+    }
+
+    fun restore(context: Context) {
+        val items = JSONArray(preferences(context).getString(KEY, "[]"))
+        val now = System.currentTimeMillis()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val at = item.optLong("at")
+            if (at > now) schedule(context, item.optInt("id"), at, item.optString("message"))
+            else remove(context, item.optInt("id"))
+        }
+    }
+
+    fun notify(context: Context, id: Int, message: String) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, "VT AI Hatırlatıcıları", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("VT AI hatırlatıyor")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(id, notification)
+    }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getIntExtra("id", 0)
+        val message = intent.getStringExtra("message") ?: "Hatırlatma zamanı."
+        ReminderStore.remove(context, id)
+        ReminderStore.notify(context, id, message)
+    }
+}
+
+class ReminderBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) ReminderStore.restore(context)
+    }
+}
