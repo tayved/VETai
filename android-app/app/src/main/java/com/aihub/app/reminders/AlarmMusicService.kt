@@ -10,7 +10,6 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
@@ -20,7 +19,6 @@ class AlarmMusicService : Service() {
     private var player: MediaPlayer? = null
     private var audioManager: AudioManager? = null
     private var focusRequest: AudioFocusRequest? = null
-    private var usingFallback = false
     private val channelId = "vt_ai_alarm_music_silent_v2"
     private val notificationId = 9401
 
@@ -36,7 +34,6 @@ class AlarmMusicService : Service() {
         val uriText = intent?.getStringExtra("music_uri")
         createChannel()
         startForeground(notificationId, buildNotification(message))
-        usingFallback = uriText.isNullOrBlank()
         startPlayback(uriText?.takeIf { it.isNotBlank() }?.let(Uri::parse))
         return START_NOT_STICKY
     }
@@ -45,7 +42,7 @@ class AlarmMusicService : Service() {
         releasePlayer()
         try {
             val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
             requestAlarmAudioFocus(attrs)
@@ -62,17 +59,16 @@ class AlarmMusicService : Service() {
                         setDataSource(this@AlarmMusicService, selectedUri)
                     }
                 } else {
-                    val defaultAlarm = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                        ?: throw IllegalStateException("Cihazda varsayılan alarm sesi bulunamadı.")
-                    setDataSource(this@AlarmMusicService, defaultAlarm)
+                    throw IllegalStateException("Kayıtlı alarm müziği bulunamadı. Alarm ayarlarından yeniden müzik seç.")
                 }
                 setOnPreparedListener { mediaPlayer ->
                     try {
                         mediaPlayer.start()
+                        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                        manager.notify(notificationId, buildNotification("Seçtiğin müzik çalıyor."))
                     } catch (error: Exception) {
-                        showPlaybackError(error)
                         stopMusic()
+                        showPlaybackError(error)
                         stopSelf()
                     }
                 }
@@ -92,14 +88,15 @@ class AlarmMusicService : Service() {
     }
 
     private fun showPlaybackError(error: Exception) {
+        val detail = error.javaClass.simpleName + ": " + (error.message ?: "bilinmeyen hata")
         getSharedPreferences("vt_ai_reminders", MODE_PRIVATE).edit()
-            .putString("last_music_error", error.javaClass.simpleName + ": " + (error.message ?: "bilinmeyen hata"))
+            .putString("last_music_error", detail)
             .apply()
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(notificationId, NotificationCompat.Builder(this, channelId)
+        manager.notify(9403, NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("VT AI: Alarm müziği çalınamadı")
-            .setContentText(error.localizedMessage ?: "Seçilen müzik dosyası açılamadı.")
+            .setContentText(detail)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build())
     }
