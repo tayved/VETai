@@ -32,6 +32,8 @@ class ArchiveActivity : AppCompatActivity() {
     private var allEntries: List<File> = emptyList()
     private var selectedCategory = "Tümü"
     private lateinit var currentDir: File
+    private val selectedFiles = linkedSetOf<String>()
+    private lateinit var selectionBar: LinearLayout
     private val backupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) exportArchive(uri)
     }
@@ -53,6 +55,7 @@ class ArchiveActivity : AppCompatActivity() {
         actions.addView(up, LinearLayout.LayoutParams(0, dp(44), 1f))
         val create = actionText("＋ Klasör oluştur") { createFolder() }
         actions.addView(create, LinearLayout.LayoutParams(0, dp(44), 1f))
+        actions.addView(actionText("☑ Seç") { toggleSelectionMode() }, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(actions)
         val backupActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         backupActions.addView(actionText("⬇ ZIP yedeği oluştur") {
@@ -84,6 +87,11 @@ class ArchiveActivity : AppCompatActivity() {
             textSize = 12f; setTextColor(0xff667085.toInt()); setPadding(0, dp(4), 0, dp(8))
         }
         root.addView(info)
+        selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = android.view.View.GONE }
+        selectionBar.addView(actionText("Paylaş") { shareSelected() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
+        selectionBar.addView(actionText("Sil") { deleteSelected() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
+        selectionBar.addView(actionText("Seçimi temizle") { selectedFiles.clear(); render(search.text?.toString().orEmpty()) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        root.addView(selectionBar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         val scroll = ScrollView(this)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(list)
@@ -122,6 +130,7 @@ class ArchiveActivity : AppCompatActivity() {
 
     private fun render(query: String) {
         list.removeAllViews()
+        selectionBar.visibility = if (selectedFiles.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         val filtered = allEntries.filter { file ->
             file.name.contains(query, ignoreCase = true) &&
                 (file.isDirectory || selectedCategory == "Tümü" || category(file) == selectedCategory)
@@ -142,11 +151,23 @@ class ArchiveActivity : AppCompatActivity() {
                     setColor(android.graphics.Color.WHITE); cornerRadius = dp(14).toFloat()
                 }
                 isClickable = true; isFocusable = true
-                setOnClickListener { if (file.isDirectory) { currentDir = file; search.setText(""); refresh() } else openFile(file) }
-                setOnLongClickListener { showEntryActions(file); true }
+                setOnClickListener {
+                    if (selectedFiles.isNotEmpty() && file.isFile) {
+                        if (!selectedFiles.add(file.absolutePath)) selectedFiles.remove(file.absolutePath)
+                        render(query)
+                    } else if (file.isDirectory) { selectedFiles.clear(); currentDir = file; search.setText(""); refresh() }
+                    else openFile(file)
+                }
+                setOnLongClickListener {
+                    if (file.isFile) {
+                        selectedFiles.add(file.absolutePath)
+                        render(query)
+                    } else showEntryActions(file)
+                    true
+                }
             }
             val title = TextView(this).apply {
-                text = if (file.isDirectory) "📁  ${file.name}" else "${icon(file.name)}  ${file.name}"
+                text = if (file.isDirectory) "📁  ${file.name}" else "${if (selectedFiles.contains(file.absolutePath)) "☑" else "□"}  ${icon(file.name)}  ${file.name}"
                 textSize = 15f; setTextColor(0xff263449.toInt())
             }
             val detail = TextView(this).apply {
@@ -213,9 +234,47 @@ class ArchiveActivity : AppCompatActivity() {
         }
     }
 
+    private fun toggleSelectionMode() {
+        if (selectedFiles.isEmpty()) {
+            val firstFile = allEntries.firstOrNull { it.isFile }
+            if (firstFile != null) selectedFiles.add(firstFile.absolutePath)
+            else toast("Seçilecek dosya bulunamadı.")
+        } else selectedFiles.clear()
+        render(search.text?.toString().orEmpty())
+    }
+
+    private fun shareSelected() {
+        val files = selectedFiles.map { File(it) }.filter { it.isFile }
+        if (files.isEmpty()) { toast("Önce dosya seç."); return }
+        try {
+            val uris = ArrayList<Uri>()
+            files.forEach { uris.add(FileProvider.getUriForFile(this, "${packageName}.fileprovider", it)) }
+            val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*")
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(send, "${files.size} dosyayı paylaş"))
+        } catch (_: Exception) { toast("Seçilen dosyalar paylaşılamadı.") }
+    }
+
+    private fun deleteSelected() {
+        val files = selectedFiles.map { File(it) }.filter { it.isFile }
+        if (files.isEmpty()) { toast("Önce dosya seç."); return }
+        AlertDialog.Builder(this).setTitle("${files.size} dosya silinsin mi?")
+            .setMessage("Seçilen dosyalar arşivden kalıcı olarak silinecek.")
+            .setNegativeButton("Vazgeç", null)
+            .setPositiveButton("Sil") { _, _ ->
+                var deleted = 0
+                files.forEach { if (it.delete()) deleted++ }
+                selectedFiles.clear()
+                toast("$deleted dosya silindi.")
+                refresh()
+            }.show()
+    }
+
     private fun navigateUp() {
         val root = ArchiveStore.directory(this)
         if (currentDir.absolutePath != root.absolutePath) {
+            selectedFiles.clear()
             currentDir = currentDir.parentFile ?: root
             refresh()
         } else finish()
