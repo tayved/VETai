@@ -389,6 +389,26 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
   const raw = await callProvider(env, provider, prompt);
   const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
   const plan = JSON.parse(clean) as { changes?: EditChange[]; summary?: string };
+  const docxPlan = plan as any;
+  // Özet talebinde, ilk düzenleme planı özeti eklememişse ayrı bir üretim çağrısı yap.
+  const docxSummaryRequested = ext === "docx" &&
+    /özet/i.test(instruction) &&
+    /(en\\s*alta|sonuna|sona|ekle|yaz|ilave)/i.test(instruction);
+  const hasSummaryParagraphs = Array.isArray(docxPlan.appendParagraphs) &&
+    docxPlan.appendParagraphs.some((v: unknown) => typeof v === "string" && v.trim().length > 0);
+  if (docxSummaryRequested && !hasSummaryParagraphs) {
+    const summaryPrompt = `Aşağıdaki Word belgesinin içeriğini Türkçe olarak özetle. Belgenin ana konusu, önemli bilgiler ve varsa yapılması gereken işlemleri kapsayan 2-4 kısa paragraf üret. Yalnızca geçerli JSON döndür: {"paragraphs":["...","..."]}. Paragraflar boş olmasın ve belge içeriğinde bulunmayan bilgi ekleme.\\nBELGE:\\n${sourceText.slice(0, 45000)}`;
+    const summaryRaw = await callProvider(env, provider, summaryPrompt);
+    const summaryClean = summaryRaw.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "").trim();
+    let summaryResult: any;
+    try { summaryResult = JSON.parse(summaryClean); }
+    catch { throw new Error("Belge özeti üretildi ancak geçerli biçimde alınamadı. Lütfen tekrar deneyin."); }
+    const paragraphs = Array.isArray(summaryResult.paragraphs)
+      ? summaryResult.paragraphs.filter((v: unknown) => typeof v === "string" && v.trim().length > 0).slice(0, 8)
+      : [];
+    if (!paragraphs.length) throw new Error("Belge özeti oluşturulamadı; dosyaya eksik işlem uygulanmadı.");
+    docxPlan.appendParagraphs = paragraphs;
+  }
   const changes = Array.isArray(plan.changes) ? plan.changes.slice(0, 100) : [];
   const docxHasOperations = ext === "docx" && (Array.isArray((plan as any).appendParagraphs) && (plan as any).appendParagraphs.some((v: unknown) => typeof v === "string" && v.trim()) || Array.isArray((plan as any).removeParagraphs) && (plan as any).removeParagraphs.some((v: unknown) => typeof v === "string" && v.trim()));
   if (!changes.length && !docxHasOperations) throw new Error("AI, dosyada uygulanabilir ve doğrulanabilir bir değişiklik bulamadı.");
