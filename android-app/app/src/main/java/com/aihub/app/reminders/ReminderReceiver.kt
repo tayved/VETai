@@ -166,7 +166,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val id = intent.getIntExtra("id", 0)
         val message = intent.getStringExtra("message") ?: "Hatırlatma zamanı."
         ReminderStore.remove(context, id)
-        ReminderStore.notify(context, id, message)
+        // Tek bildirim AlarmMusicService tarafından gösterilir; burada ikinci bir bildirim üretme.
         val serviceIntent = Intent(context, AlarmMusicService::class.java).apply {
             putExtra("message", message)
             putExtra("music_uri", ReminderStore.getMusicUri(context))
