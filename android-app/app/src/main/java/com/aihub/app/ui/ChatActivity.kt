@@ -134,6 +134,9 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         findViewById<View>(com.aihub.app.R.id.btnFileTools).setOnClickListener {
             startActivity(Intent(this, FileActivity::class.java))
         }
+        findViewById<View>(com.aihub.app.R.id.btnMediaLibrary).setOnClickListener {
+            startActivity(Intent(this, MediaLibraryActivity::class.java))
+        }
         findViewById<View>(com.aihub.app.R.id.btnAlarmMusic).setOnClickListener { showAlarmSettings() }
         findViewById<View>(com.aihub.app.R.id.btnArchive).setOnClickListener { startActivity(Intent(this, ArchiveActivity::class.java)) }
         binding.btnVoice.setOnClickListener {
