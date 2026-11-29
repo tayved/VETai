@@ -237,6 +237,23 @@
                 android:text="Henüz dosya seçilmedi."
                 android:padding="8dp"
                 android:textSize="13sp" />
+            <TextView
+                android:id="@+id/tvMediaType"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Dosya türü: Henüz seçilmedi"
+                android:textStyle="bold"
+                android:textSize="16sp"
+                android:paddingStart="8dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="8dp" />
+            <TextView
+                android:id="@+id/tvMediaHelp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Dosya seçtiğinizde uygun işlemler burada görünecek."
+                android:textSize="13sp"
+                android:padding="8dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPreviewMedia"
@@ -249,7 +266,7 @@
                 android:id="@+id/mediaPreviewFrame"
                 android:layout_width="match_parent"
                 android:layout_height="420dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="12dp"
                 android:background="#101318"
                 android:visibility="gone">
                 <ImageView
@@ -291,7 +308,7 @@
                         android:id="@+id/btnMediaCut"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="48dp"
+                        android:layout_height="52dp"
                         android:text="✂ Kes"
                         android:textSize="12sp"
                         android:visibility="gone" />
@@ -299,7 +316,7 @@
                         android:id="@+id/btnMediaRotate"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="48dp"
+                        android:layout_height="52dp"
                         android:text="⟳ Döndür"
                         android:textSize="12sp"
                         android:visibility="gone" />
@@ -307,7 +324,7 @@
                         android:id="@+id/btnMediaCrop"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="48dp"
+                        android:layout_height="52dp"
                         android:text="▣ Kırp"
                         android:textSize="12sp"
                         android:visibility="gone" />
@@ -315,8 +332,8 @@
                         android:id="@+id/btnMediaSave"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:text="⬇ Kaydet"
+                        android:layout_height="52dp"
+                        android:text="⬇ Kopya Kaydet"
                         android:textSize="12sp" />
                 </LinearLayout>
             </HorizontalScrollView>
@@ -379,8 +396,10 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Yapılacak işlem:"
-                android:paddingTop="8dp" />
+                android:text="İşlem / dönüştürme türü:"
+                android:textStyle="bold"
+                android:paddingTop="12dp"
+                android:paddingBottom="4dp" />
 
             <Spinner
                 android:id="@+id/spinnerMediaOperation"
@@ -388,9 +407,10 @@
                 android:layout_height="wrap_content" />
 
             <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilMediaOption1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Seçenek 1 (sayfa, ölçü, başlangıç, biçim...)"
+                android:hint="İlk değer"
                 android:layout_marginTop="8dp">
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/etMediaOption1"
@@ -400,9 +420,10 @@
             </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilMediaOption2"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Seçenek 2 (ölçü, süre veya sayfalar...)"
+                android:hint="İkinci değer"
                 android:layout_marginTop="8dp">
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/etMediaOption2"
@@ -414,7 +435,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Örnek: Sayfa silme için 1,3 • Görsel ölçüsü için 1200 ve 800 • Kırpma için başlangıç 5 ve süre 12 saniye • Ses seviyesi için 1.5"
+                android:text="İpucu: Seçtiğiniz dosya türüne göre yalnızca uygun işlemler gösterilir. Dönüştürmede hedef biçimi girin."
                 android:textSize="12sp"
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp" />
@@ -423,7 +444,7 @@
                 android:id="@+id/btnProcessMedia"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Dosyayı İşle" />
+                android:text="Uygula ve İndirilenlere Kaydet" />
         </LinearLayout>
 
         <ProgressBar
