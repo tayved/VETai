@@ -31,6 +31,7 @@ class ArchiveActivity : AppCompatActivity() {
     private lateinit var pathLabel: TextView
     private var allEntries: List<File> = emptyList()
     private var selectedCategory = "Tümü"
+    private var selectedSort = "En yeni"
     private lateinit var currentDir: File
     private val selectedFiles = linkedSetOf<String>()
     private var selectionMode = false
@@ -88,6 +89,7 @@ class ArchiveActivity : AppCompatActivity() {
             val chip = actionText(category) { selectedCategory = category; render(search.text?.toString().orEmpty()) }
             filterRow.addView(chip, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(6) })
         }
+        filterRow.addView(actionText("↕ Sırala") { showSortOptions() }, LinearLayout.LayoutParams(-2, dp(38)))
         filters.addView(filterRow)
         root.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         info = TextView(this).apply {
@@ -142,7 +144,16 @@ class ArchiveActivity : AppCompatActivity() {
         val filtered = allEntries.filter { file ->
             file.name.contains(query, ignoreCase = true) &&
                 (file.isDirectory || selectedCategory == "Tümü" || category(file) == selectedCategory)
-        }
+        }.sortedWith(Comparator { a, b ->
+            if (a.isDirectory != b.isDirectory) {
+                if (a.isDirectory) -1 else 1
+            } else when (selectedSort) {
+                "Ad (A-Z)" -> a.name.lowercase(Locale.ROOT).compareTo(b.name.lowercase(Locale.ROOT))
+                "En eski" -> a.lastModified().compareTo(b.lastModified())
+                "En büyük" -> b.length().compareTo(a.length())
+                else -> b.lastModified().compareTo(a.lastModified())
+            }
+        })
         if (filtered.isEmpty()) {
             val empty = TextView(this).apply {
                 text = if (allEntries.isEmpty()) "Bu klasör boş. Yeni klasör oluşturabilir veya VT AI ile dosya kaydedebilirsin." else "Bu aramayla eşleşen dosya bulunamadı."
