@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Optional
 
@@ -106,7 +107,7 @@ def capabilities():
             "probe_media", "extract_audio", "convert_audio_video", "trim_media", "adjust_volume",
             "resize_image", "convert_image", "rotate_image", "ocr_image",
             "convert_office_pdf", "replace_office_text",
-            "extract_pdf_text", "rotate_pdf", "remove_pdf_pages", "extract_pdf_pages"
+            "extract_pdf_text", "extract_office_text", "rotate_pdf", "remove_pdf_pages", "extract_pdf_pages"
         ],
         "max_upload_bytes": MAX_BYTES,
         "note": "İşlemler /process üzerinden multipart/form-data ile çağrılır. options alanı JSON biçimindedir."
@@ -162,6 +163,53 @@ async def process_file(
         if operation == "extract_pdf_text":
             result = run_command(["pdftotext", str(source), "-"])
             return JSONResponse({"operation": operation, "result": result.stdout})
+
+        if operation == "extract_office_text":
+            ext = suffix
+            chunks = []
+            if ext == ".docx":
+                doc = Document(source)
+                chunks.extend(p.text for p in doc.paragraphs if p.text.strip())
+                for table in doc.tables:
+                    for row in table.rows:
+                        chunks.append(" | ".join(cell.text.replace("\n", " / ") for cell in row.cells))
+            elif ext == ".xlsx":
+                wb = load_workbook(source, read_only=True, data_only=True)
+                for ws in wb.worksheets:
+                    chunks.append(f"[Sayfa: {ws.title}]")
+                    for row in ws.iter_rows(values_only=True):
+                        values = ["" if value is None else str(value) for value in row]
+                        if any(values):
+                            chunks.append(" | ".join(values))
+            elif ext == ".pptx":
+                prs = Presentation(source)
+                for index, slide in enumerate(prs.slides, 1):
+                    chunks.append(f"[Slayt {index}]")
+                    for shape in slide.shapes:
+                        if getattr(shape, "has_text_frame", False) and shape.text.strip():
+                            chunks.append(shape.text)
+                        if getattr(shape, "has_table", False):
+                            for row in shape.table.rows:
+                                chunks.append(" | ".join(cell.text for cell in row.cells))
+            elif ext in {".doc", ".xls"}:
+                raw = source.read_text(encoding="utf-8", errors="replace")
+                class TextExtractor(HTMLParser):
+                    def __init__(self):
+                        super().__init__()
+                        self.parts = []
+                    def handle_data(self, data):
+                        value = data.strip()
+                        if value:
+                            self.parts.append(value)
+                parser = TextExtractor()
+                parser.feed(raw)
+                chunks.extend(parser.parts if parser.parts else [raw])
+            else:
+                raise HTTPException(415, "İçerik önizleme DOCX, XLSX, PPTX ve VT AI tarafından oluşturulan DOC/XLS dosyalarında desteklenir.")
+            preview = "\n".join(chunks).strip()
+            if not preview:
+                preview = "Dosyada görüntülenecek metin bulunamadı."
+            return JSONResponse({"operation": operation, "result": preview[:50000]})
 
         if operation in {"resize_image", "convert_image", "rotate_image"}:
             with Image.open(source) as im:
@@ -233,8 +281,11 @@ async def process_file(
                 replace_xlsx(source, old, str(new))
             elif ext == ".pptx":
                 replace_pptx(source, old, str(new))
+            elif ext in {".doc", ".xls"}:
+                raw = source.read_text(encoding="utf-8", errors="replace")
+                source.write_text(raw.replace(old, str(new)), encoding="utf-8")
             else:
-                raise HTTPException(415, "Metin değiştirme DOCX, XLSX ve PPTX dosyalarında desteklenir.")
+                raise HTTPException(415, "Metin değiştirme DOC, DOCX, XLS ve XLSX dosyalarında desteklenir.")
             output = workdir / ("edited" + suffix)
             shutil.copy2(source, output)
 
