@@ -425,16 +425,16 @@ class FileActivity : AppCompatActivity() {
         }
 
     private fun uniqueDownloadName(requestedName: String, directory: File? = null): String {
-        var cleanName = requestedName.substringAfterLast('/').substringAfterLast('\\\\')
-            .replace(Regex("[\\\\/:*?\\"<>|]"), "_")
+        var cleanName = requestedName.substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
             .trim()
             .ifBlank { "VT-AI-duzenlenmis-dosya" }
 
         // Eski/harici kaydetme katmanından "dosya.docx(1)" gelirse
         // uzantıdan önceki standart biçime dönüştür.
-        val misplacedSuffix = Regex("^(.*?)(\\\\.[^.]+)\\\\((\\\\d+)\\\\)$").matchEntire(cleanName)
+        val misplacedSuffix = Regex("^(.*?)(\\.[^.]+)\\((\\d+)\\)$").matchEntire(cleanName)
         if (misplacedSuffix != null) {
-            cleanName = "${misplacedSuffix.groupValues[1]}(${misplacedSuffix.groupValues[3]})${misplacedSuffix.groupValues[2]}"
+            cleanName = "\${misplacedSuffix.groupValues[1]}(\${misplacedSuffix.groupValues[3]})\${misplacedSuffix.groupValues[2]}"
         }
 
         val dot = cleanName.lastIndexOf('.')
@@ -443,8 +443,6 @@ class FileActivity : AppCompatActivity() {
 
         val existingNames = mutableSetOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // MediaStore'un yalnızca Downloads klasöründeki mevcut adlarını al.
-            // Gösterim adı ve klasör yolunu birlikte kontrol ederek çakışmayı kaçırma.
             contentResolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH),
