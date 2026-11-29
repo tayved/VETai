@@ -666,7 +666,7 @@ async function githubApi(env: Env, path: string, init: RequestInit = {}): Promis
   });
 }
 
-async function startGitHubBuild(env: Env, files: OriginalAttachment[], target: "apk" | "exe"): Promise<{ workflowUrl: string; tag: string }> {
+async function startGitHubBuild(env: Env, files: OriginalAttachment[], target: "apk" | "exe"): Promise<{ workflowUrl: string; tag: string; runId: number | null }> {
   if (!env.GITHUB_ACTIONS_TOKEN) throw new Error("GitHub derleme bağlantısı yapılandırılmamış. Worker secret GITHUB_ACTIONS_TOKEN eksik.");
   if (!files.length) throw new Error("Derlenecek proje dosyası eklenmemiş.");
   const zip = new JSZip();
@@ -712,7 +712,17 @@ async function startGitHubBuild(env: Env, files: OriginalAttachment[], target: "
       body: JSON.stringify({ ref: "main", inputs: { target, release_tag: tag, asset_name: "project.zip" } }),
     });
     if (dispatch.status !== 204) throw new Error("GitHub derleme işi başlatılamadı (HTTP " + dispatch.status + "): " + (await dispatch.text()).slice(0, 400));
-    return { workflowUrl: "https://github.com/tayved/VETai/actions/workflows/build-user-project.yml", tag };
+    let runId: number | null = null;
+    let runUrl = "https://github.com/tayved/VETai/actions/workflows/build-user-project.yml";
+    for (let attempt = 0; attempt < 8 && !runId; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 1000));
+      const runsResponse = await githubApi(env, "/repos/tayved/VETai/actions/runs?per_page=20&event=workflow_dispatch");
+      if (!runsResponse.ok) continue;
+      const runsData: any = await runsResponse.json().catch(() => ({}));
+      const match = (runsData.workflow_runs || []).find((run: any) => String(run.display_title || "").includes(tag));
+      if (match) { runId = Number(match.id); runUrl = String(match.html_url || runUrl); }
+    }
+    return { workflowUrl: runUrl, tag, runId };
   } catch (error) {
     await githubApi(env, "/repos/tayved/VETai/releases/" + releaseData.id, { method: "DELETE" }).catch(() => {});
     await githubApi(env, "/repos/tayved/VETai/git/refs/tags/" + tag, { method: "DELETE" }).catch(() => {});
@@ -789,6 +799,41 @@ export default {
         return Response.json({ success:true, answer:"Derleme işi GitHub Actions üzerinde başlatıldı. Durumu ve çıktı dosyasını GitHub Actions sayfasından takip edebilirsin.", workflowUrl:"https://github.com/tayved/VETai/actions/workflows/build-user-project.yml", target }, { headers:cors });
       } catch (error) {
         return Response.json({ success:false, error:error instanceof Error ? error.message : "Derleme isteği işlenemedi." }, { status:400, headers:cors });
+      }
+    }
+
+    // Build status and private artifact download are proxied through the Worker.
+    const buildStatusMatch = url.pathname.match(/^\\/build\\/status\\/(\\d+)$/);
+    if (buildStatusMatch && request.method === "GET") {
+      try {
+        const runId = buildStatusMatch[1];
+        const runResponse = await githubApi(env, "/repos/tayved/VETai/actions/runs/" + runId);
+        const run: any = await runResponse.json().catch(() => ({}));
+        if (!runResponse.ok) return Response.json({ success:false, error:"Derleme durumu okunamadı.", details:"HTTP " + runResponse.status }, { status:502, headers:cors });
+        let artifactId: number | null = null;
+        let artifactName = "";
+        if (run.status === "completed" && run.conclusion === "success") {
+          const artifactsResponse = await githubApi(env, "/repos/tayved/VETai/actions/runs/" + runId + "/artifacts");
+          const artifacts: any = await artifactsResponse.json().catch(() => ({}));
+          const found = (artifacts.artifacts || []).find((item: any) => !item.expired && /^VT-AI-(APK|EXE)$/i.test(String(item.name || "")));
+          if (found) { artifactId = Number(found.id); artifactName = String(found.name); }
+        }
+        return Response.json({ success:true, status:run.status, conclusion:run.conclusion || "", runUrl:run.html_url || "", artifactId, artifactName }, { headers:cors });
+      } catch (error) {
+        return Response.json({ success:false, error:error instanceof Error ? error.message : "Derleme durumu alınamadı." }, { status:502, headers:cors });
+      }
+    }
+    const buildDownloadMatch = url.pathname.match(/^\\/build\\/download\\/(\\d+)$/);
+    if (buildDownloadMatch && request.method === "GET") {
+      try {
+        const download = await githubApi(env, "/repos/tayved/VETai/actions/artifacts/" + buildDownloadMatch[1] + "/zip");
+        if (!download.ok) return Response.json({ success:false, error:"Derleme dosyası indirilemedi.", details:"HTTP " + download.status }, { status:502, headers:cors });
+        const headers = new Headers(cors);
+        headers.set("Content-Type", "application/zip");
+        headers.set("Content-Disposition", "attachment; filename=vt-ai-build.zip");
+        return new Response(download.body, { status:200, headers });
+      } catch (error) {
+        return Response.json({ success:false, error:error instanceof Error ? error.message : "Dosya indirme hatası." }, { status:502, headers:cors });
       }
     }
 
@@ -875,6 +920,7 @@ export default {
           answer: "Proje dosyalarını özel GitHub deposuna geçici arşiv olarak aktardım. " + (buildTarget === "apk" ? "Android APK" : "Windows EXE") + " derlemesi başlatıldı. İlerlemeyi GitHub Actions sayfasından takip edebilirsin.",
           workflowUrl: result.workflowUrl,
           buildTag: result.tag,
+          buildRunId: result.runId,
           routing: "project-build",
         }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
       }
