@@ -612,7 +612,7 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
 
 type ManagedProfile = { id?: string; name?: string; endpoint?: string; model?: string; apiKey?: string };
 
-const CODE_EXTENSIONS = new Set(["py","js","mjs","cjs","ts","tsx","jsx","kt","kts","java","c","h","cpp","hpp","cs","go","rs","php","rb","sh","ps1","sql","css","scss","sass","less","json","xml","html","htm","vue","svelte","dart","swift","gradle","properties","yaml","yml","toml","ini","md"]);
+const CODE_EXTENSIONS = new Set(["py","js","mjs","cjs","ts","tsx","jsx","kt","kts","java","c","h","cpp","hpp","cs","go","rs","php","rb","sh","ps1","sql","css","scss","sass","less","json","xml","html","htm","vue","svelte","dart","swift","gradle","properties","yaml","yml","toml","ini"]);
 const CODE_MIME: Record<string,string> = {
   py:"text/x-python", js:"text/javascript", mjs:"text/javascript", cjs:"text/javascript", ts:"text/typescript",
   tsx:"text/typescript", jsx:"text/javascript", kt:"text/x-kotlin", kts:"text/x-kotlin", java:"text/x-java",
