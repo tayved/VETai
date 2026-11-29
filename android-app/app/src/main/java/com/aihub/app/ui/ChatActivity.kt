@@ -529,11 +529,18 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (configured != null) serverProviders = (0 until configured.length()).map { configured.optString(it) }
             } catch (e: Exception) { serverError = e.localizedMessage ?: "Sunucu durumu alınamadı" }
 
+            val budgets = ApiConfigStore.getBudgets(this@ChatActivity)
             val labels = mutableListOf<String>()
             if (serverProviders.isNotEmpty()) {
-                labels += serverProviders.map { "✓ " + it.uppercase() + " — Cloudflare sunucusunda kayıtlı" }
+                labels += serverProviders.map { provider ->
+                    val budget = budgets.firstOrNull { it.provider.equals(provider, true) }
+                    val remaining = budget?.let { (it.tokenLimit - it.tokensUsed).coerceAtLeast(0L) }
+                    "✓ " + provider.uppercase() + if (budget != null && budget.tokenLimit > 0L)
+                        "\\nKalan: ${remaining} / ${budget.tokenLimit} • Harcanan: ${budget.tokensUsed}"
+                    else "\\nToken bütçesini görüntüle / tanımla"
+                }
             } else if (serverError != null) labels += "Sunucu durumu alınamadı: " + serverError
-            else labels += "Cloudflare sunucusunda kayıtlı API bulunamadı."
+            else labels += "Sunucuda kayıtlı API bulunamadı."
             if (profiles.isNotEmpty()) {
                 labels += "— BU CİHAZDAKİ ÖZEL API PROFİLLERİ —"
                 labels += profiles.map { val remaining = if (it.tokenLimit > 0L) (it.tokenLimit - it.tokensUsed).coerceAtLeast(0L) else -1L; (if (it.enabled) "● " else "○ ") + it.name + " — " + it.model + if (it.tokenLimit > 0L) "\\nKalan: ${remaining} / ${it.tokenLimit} token" else "\\nToken limiti tanımlanmadı" }
@@ -541,15 +548,60 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
             val serverCount = if (serverProviders.isNotEmpty()) serverProviders.size else 1
             AlertDialog.Builder(this@ChatActivity)
-                .setTitle("API Yönetimi")
+                .setTitle("API Yönetimi • Token bütçeleri")
                 .setItems(labels.toTypedArray()) { _, which ->
-                    val localIndex = which - serverCount - 1
-                    if (profiles.isNotEmpty() && localIndex in profiles.indices) showApiDetails(profiles[localIndex])
+                    if (which in serverProviders.indices) {
+                        editServerTokenBudget(serverProviders[which])
+                    } else {
+                        val localIndex = which - serverCount - 1
+                        if (profiles.isNotEmpty() && localIndex in profiles.indices) showApiDetails(profiles[localIndex])
+                    }
                 }
                 .setPositiveButton("＋ Yeni API ekle") { _, _ -> editApiProfile(null) }
                 .setNegativeButton("Kapat", null)
                 .show()
         }
+    }
+
+    private fun editServerTokenBudget(provider: String) {
+        val existing = ApiConfigStore.getBudgets(this).firstOrNull { it.provider.equals(provider, true) }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        fun field(hint: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT): EditText {
+            val edit = EditText(this).apply { this.hint = hint; setText(value); inputType = type; isSingleLine = true }
+            form.addView(edit, LinearLayout.LayoutParams(-1, -2))
+            return edit
+        }
+        val limit = field("Toplam token bütçesi", existing?.tokenLimit?.toString().orEmpty(), InputType.TYPE_CLASS_NUMBER)
+        val used = field("Harcanan token", existing?.tokensUsed?.toString() ?: "0", InputType.TYPE_CLASS_NUMBER)
+        val renewal = field("Yenilenme tarihi (YYYY-AA-GG)", existing?.renewalDate.orEmpty())
+        val remaining = (existing?.tokenLimit ?: 0L) - (existing?.tokensUsed ?: 0L)
+        val note = TextView(this).apply {
+            text = "Mevcut kalan: ${if (existing?.tokenLimit ?: 0L > 0L) remaining.coerceAtLeast(0L).toString() else "—"} token\\nBu bilgiler manuel kaydedilir; sağlayıcı hesabından otomatik kota sorgulanmaz."
+            setPadding(0, dp(8), 0, 0)
+            textSize = 13f
+        }
+        form.addView(note)
+        AlertDialog.Builder(this)
+            .setTitle("${provider.uppercase()} token bütçesi")
+            .setView(form)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val total = limit.text.toString().trim().toLongOrNull() ?: 0L
+                val spent = used.text.toString().trim().toLongOrNull() ?: 0L
+                if (total < 0L || spent < 0L) {
+                    appendToChat("Token değerleri negatif olamaz.\\n\\n")
+                    return@setPositiveButton
+                }
+                val all = ApiConfigStore.getBudgets(this).filterNot { it.provider.equals(provider, true) }.toMutableList()
+                all.add(TokenBudget(provider, total, spent, renewal.text.toString().trim()))
+                ApiConfigStore.saveBudgets(this, all)
+                appendToChat("${provider.uppercase()} token bütçesi kaydedildi. Kalan: ${if (total > 0L) (total - spent).coerceAtLeast(0L) else "—"} token.\\n\\n")
+                showApiManager()
+            }
+            .setNegativeButton("İptal", null)
+            .show()
     }
 
     private fun showApiDetails(profile: ApiProfile) {
