@@ -304,6 +304,90 @@ class FileActivity : AppCompatActivity() {
         }
     }
 
+    private fun showMediaInsideApp(uri: Uri, mime: String) {
+        binding.mediaPreviewFrame.visibility = View.VISIBLE
+        binding.scrollDocumentPreview.visibility = View.GONE
+        binding.imageMediaPreview.visibility = View.GONE
+        binding.videoMediaPreview.visibility = View.GONE
+        binding.audioPreviewLabel.visibility = View.GONE
+        when {
+            mime.startsWith("image/") -> {
+                val bitmap = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    ?: throw IllegalStateException("Resim açılamadı.")
+                previewBitmap = bitmap
+                binding.imageMediaPreview.setImageBitmap(bitmap)
+                binding.imageMediaPreview.visibility = View.VISIBLE
+                binding.btnMediaRotate.visibility = View.VISIBLE
+                binding.btnMediaCrop.visibility = View.VISIBLE
+                binding.btnMediaCut.visibility = View.GONE
+            }
+            mime.startsWith("video/") -> {
+                binding.videoMediaPreview.setVideoURI(uri)
+                binding.videoMediaPreview.visibility = View.VISIBLE
+                binding.videoMediaPreview.setOnPreparedListener { binding.videoMediaPreview.start() }
+                binding.btnMediaRotate.visibility = View.GONE
+                binding.btnMediaCrop.visibility = View.GONE
+                binding.btnMediaCut.visibility = View.VISIBLE
+            }
+            else -> {
+                binding.audioPreviewLabel.text = "♫ Ses dosyası: " + selectedMediaName
+                binding.audioPreviewLabel.visibility = View.VISIBLE
+                mediaPlayer?.release()
+                mediaPlayer = MediaPlayer().apply {
+                    setDataSource(this@FileActivity, uri)
+                    setOnPreparedListener { start(); binding.audioPreviewLabel.text = "♫ Çalıyor: " + selectedMediaName }
+                    setOnCompletionListener { binding.audioPreviewLabel.text = "♫ Çalma tamamlandı: " + selectedMediaName }
+                    prepareAsync()
+                }
+                binding.btnMediaRotate.visibility = View.GONE
+                binding.btnMediaCrop.visibility = View.GONE
+                binding.btnMediaCut.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun rotatePreviewImage() {
+        val source = previewBitmap ?: return
+        val matrix = Matrix().apply { postRotate(90f) }
+        previewBitmap = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+        binding.imageMediaPreview.setImageBitmap(previewBitmap)
+        binding.tvFileResult.text = "Resim 90 derece döndürüldü. Kaydet simgesine basın."
+    }
+
+    private fun cropPreviewImage() {
+        val source = previewBitmap ?: return
+        val width = (source.width * 0.8f).toInt().coerceAtLeast(1)
+        val height = (source.height * 0.8f).toInt().coerceAtLeast(1)
+        val left = (source.width - width) / 2
+        val top = (source.height - height) / 2
+        previewBitmap = Bitmap.createBitmap(source, left, top, width, height)
+        binding.imageMediaPreview.setImageBitmap(previewBitmap)
+        binding.tvFileResult.text = "Resmin ortadaki yüzde 80'lik alanı kırpıldı. Kaydet simgesine basın."
+    }
+
+    private fun savePreviewMedia() {
+        val bitmap = previewBitmap
+        if (bitmap != null) {
+            val output = java.io.ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, output)
+            val base = selectedMediaName.substringBeforeLast('.', selectedMediaName)
+            val outputName = uniqueDownloadName(base + "-duzenlendi.jpg")
+            saveToDownloads(outputName, "image/jpeg", output.toByteArray())
+            binding.tvFileResult.text = "Düzenlenmiş resim İndirilenler klasörüne kaydedildi: " + outputName
+            return
+        }
+        val uri = selectedMediaUri ?: return
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Dosya okunamadı.")
+            val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+            saveToDownloads(uniqueDownloadName("kopya-" + selectedMediaName), mime, bytes)
+            binding.tvFileResult.text = "Medya dosyasının kopyası İndirilenler klasörüne kaydedildi."
+        } catch (e: Exception) {
+            binding.tvFileResult.text = "Kaydetme başarısız: " + e.localizedMessage
+        }
+    }
+
     private fun openMediaPreview(uri: Uri, mime: String, filename: String) {
         val resolvedMime = when {
             mime.isNotBlank() && mime != "application/octet-stream" -> mime
