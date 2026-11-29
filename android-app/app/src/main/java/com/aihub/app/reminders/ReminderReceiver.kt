@@ -16,7 +16,7 @@ import org.json.JSONObject
 object ReminderStore {
     private const val PREFS = "vt_ai_reminders"
     private const val KEY = "items"
-    private const val CHANNEL = "vt_ai_reminders_alarm_sound_v2"
+    private const val CHANNEL = "vt_ai_reminders_silent_v3"
     private const val MUSIC_PREF = "music_uri"
     private const val VOLUME_PREF = "music_volume"
 
@@ -106,23 +106,38 @@ object ReminderStore {
             val alarmChannel = NotificationChannel(
                 CHANNEL, "VT AI Sesli Hatırlatıcılar", NotificationManager.IMPORTANCE_HIGH
             )
-            val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            val alarmAttributes = android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_ALARM)
-                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            alarmChannel.setSound(alarmSound, alarmAttributes)
-            alarmChannel.enableVibration(true)
+            // Bildirim kanalı sessiz: alarm sesini yalnızca seçilen müzik servisi çalar.
+            alarmChannel.setSound(null, null)
+            alarmChannel.enableVibration(false)
             manager.createNotificationChannel(alarmChannel)
         }
+        val stopIntent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ACTION_STOP
+            putExtra("id", id)
+        }
+        val stopPending = PendingIntent.getBroadcast(
+            context, id + 9700, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val snooze5Intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ACTION_SNOOZE
+            putExtra("id", id)
+            putExtra("message", message)
+            putExtra("minutes", 5)
+        }
+        val snooze5Pending = PendingIntent.getBroadcast(
+            context, id + 9800, snooze5Intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("VT AI hatırlatıyor")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Durdur", stopPending)
+            .addAction(android.R.drawable.ic_media_play, "5 dk ertele", snooze5Pending)
             .build()
         manager.notify(id, notification)
     }
@@ -130,6 +145,14 @@ object ReminderStore {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_STOP) {
+            val id = intent.getIntExtra("id", 0)
+            context.stopService(Intent(context, AlarmMusicService::class.java))
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(id)
+            manager.cancel(9401)
+            return
+        }
         if (intent.action == ACTION_SNOOZE) {
             val oldId = intent.getIntExtra("id", 0)
             val message = intent.getStringExtra("message") ?: "Hatırlatma zamanı."
@@ -156,7 +179,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 .edit().putString("last_alarm_start_error", error.javaClass.simpleName + ": " + (error.message ?: "bilinmeyen hata")).apply()
         }
     }
-    companion object { const val ACTION_SNOOZE = "com.aihub.app.SNOOZE_REMINDER" }
+    companion object { const val ACTION_SNOOZE = "com.aihub.app.SNOOZE_REMINDER"; const val ACTION_STOP = "com.aihub.app.STOP_REMINDER" }
 }
 
 class ReminderBootReceiver : BroadcastReceiver() {
