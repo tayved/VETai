@@ -52,12 +52,11 @@ jobs:
             mv "$ASSET_NAME" project.zip
             gh release delete "$RELEASE_TAG" --repo tayved/VETai --cleanup-tag --yes
           else
-            python - <<'PY'
-            import os, urllib.parse
-            u = urllib.parse.urlparse(os.environ["SOURCE_URL"])
-            if u.scheme != "https" or not u.netloc:
-                raise SystemExit("Only public HTTPS ZIP URLs are accepted.")
-            PY
+            if [ -z "$SOURCE_URL" ]; then
+              echo "A project ZIP or HTTPS source URL is required."
+              exit 1
+            fi
+            case "$SOURCE_URL" in https://*) ;; *) echo "Only public HTTPS ZIP URLs are accepted."; exit 1 ;; esac
             curl --fail --location --silent --show-error "$SOURCE_URL" -o project.zip
           fi
           mkdir project
