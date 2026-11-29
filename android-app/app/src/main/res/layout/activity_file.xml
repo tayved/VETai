@@ -238,6 +238,45 @@
                 android:padding="8dp"
                 android:textSize="13sp" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPreviewMedia"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Dosya İçeriğini Görüntüle" />
+
+            <TextView
+                android:id="@+id/tvDocumentPreview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="100dp"
+                android:maxHeight="280dp"
+                android:padding="12dp"
+                android:background="#F1F4F8"
+                android:text="Dosya içeriği burada görüntülenecek."
+                android:textIsSelectable="true"
+                android:textSize="13sp" />
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Düzenleme komutu: Bul: eski metin | Değiştir: yeni metin"
+                android:layout_marginTop="10dp">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etDocumentCommand"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textMultiLine"
+                    android:minLines="2"
+                    android:maxLines="4" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnApplyDocumentCommand"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Düzenlemeyi Uygula" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
