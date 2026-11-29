@@ -5,7 +5,15 @@ on:
     inputs:
       source_url:
         description: "Public ZIP URL or GitHub repository ZIP URL"
-        required: true
+        required: false
+        type: string
+      release_tag:
+        description: "Temporary private release tag for direct attachment builds"
+        required: false
+        type: string
+      asset_name:
+        description: "Private release archive asset name"
+        required: false
         type: string
       target:
         description: "Build output"
@@ -24,7 +32,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -34,14 +42,23 @@ jobs:
       - name: Download project archive
         env:
           SOURCE_URL: ${{ inputs.source_url }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python - <<'PY'
-          import os, urllib.parse
-          u = urllib.parse.urlparse(os.environ["SOURCE_URL"])
-          if u.scheme != "https" or not u.netloc:
-              raise SystemExit("Only public HTTPS ZIP URLs are accepted.")
-          PY
-          curl --fail --location --silent --show-error "$SOURCE_URL" -o project.zip
+          if [ -n "$RELEASE_TAG" ] && [ -n "$ASSET_NAME" ]; then
+            gh release download "$RELEASE_TAG" --repo tayved/VETai --pattern "$ASSET_NAME" --dir .
+            mv "$ASSET_NAME" project.zip
+            gh release delete "$RELEASE_TAG" --repo tayved/VETai --cleanup-tag --yes
+          else
+            python - <<'PY'
+            import os, urllib.parse
+            u = urllib.parse.urlparse(os.environ["SOURCE_URL"])
+            if u.scheme != "https" or not u.netloc:
+                raise SystemExit("Only public HTTPS ZIP URLs are accepted.")
+            PY
+            curl --fail --location --silent --show-error "$SOURCE_URL" -o project.zip
+          fi
           mkdir project
           python - <<'PY'
           import zipfile
@@ -104,11 +121,20 @@ jobs:
         shell: pwsh
         env:
           SOURCE_URL: ${{ inputs.source_url }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+          GH_TOKEN: ${{ github.token }}
           PROJECT_PATH: ${{ inputs.project_path }}
         run: |
-          $u = [Uri]$env:SOURCE_URL
-          if ($u.Scheme -ne "https") { throw "Only public HTTPS ZIP URLs are accepted." }
-          Invoke-WebRequest -Uri $env:SOURCE_URL -OutFile project.zip
+          if ($env:RELEASE_TAG -and $env:ASSET_NAME) {
+            gh release download $env:RELEASE_TAG --repo tayved/VETai --pattern $env:ASSET_NAME --dir .
+            Move-Item $env:ASSET_NAME project.zip
+            gh release delete $env:RELEASE_TAG --repo tayved/VETai --cleanup-tag --yes
+          } else {
+            $u = [Uri]$env:SOURCE_URL
+            if ($u.Scheme -ne "https") { throw "Only public HTTPS ZIP URLs are accepted." }
+            Invoke-WebRequest -Uri $env:SOURCE_URL -OutFile project.zip
+          }
           New-Item -ItemType Directory -Force project | Out-Null
           Expand-Archive -Path project.zip -DestinationPath project
           $root = if ($env:PROJECT_PATH) { Join-Path "project" $env:PROJECT_PATH } else { "project" }
