@@ -35,12 +35,12 @@ function decodeHtml(value: string): string {
   return value
     .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ")
-    .replace(/&#(\\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
 }
 
 function stripTags(value: string): string {
-  return decodeHtml(value.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ")).trim();
+  return decodeHtml(value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).trim();
 }
 
 async function searchWithFallback(
@@ -72,9 +72,9 @@ async function searchWithFallback(
     }
 
     const results: SearchResult[] = [];
-    const blocks = html.match(/<div[^>]*class=["'][^"']*result[^"']*["'][\\s\\S]*?<\\/div>\\s*<\\/div>/gi) ?? [];
+    const blocks = html.match(/<div[^>]*class=["'][^"']*result[^"']*["'][\s\S]*?<\/div>\s*<\/div>/gi) ?? [];
     for (const block of blocks) {
-      const linkMatch = block.match(/<a[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/i);
+      const linkMatch = block.match(/<a[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
       if (!linkMatch) continue;
       let resultUrl = decodeHtml(linkMatch[1]);
       try {
@@ -82,8 +82,8 @@ async function searchWithFallback(
         const target = parsed.searchParams.get("uddg");
         if (target) resultUrl = target;
       } catch {}
-      if (!/^https?:\\/\\//i.test(resultUrl)) continue;
-      const snippetMatch = block.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
+      if (!/^https?:\/\//i.test(resultUrl)) continue;
+      const snippetMatch = block.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i);
       results.push({
         title: stripTags(linkMatch[2]),
         url: resultUrl,
