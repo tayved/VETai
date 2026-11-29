@@ -14,6 +14,8 @@ import android.text.Spanned
 import android.text.style.ClickableSpan
 import android.view.MotionEvent
 import android.widget.TextView
+import android.widget.ImageView
+import android.graphics.BitmapFactory
 import java.io.File
 import java.io.FileOutputStream
 import android.content.pm.PackageManager
@@ -137,7 +139,9 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val prompt = if (context.isBlank()) userMessage else "Önceki konuşma:\n$context\n\nYeni kullanıcı mesajı: $userMessage"
                 val webQuery = extractWebQuery(userMessage)
                 val mediaEdit = detectMediaEdit(userMessage, outgoingAttachments)
+                val imageRequest = detectImageRequest(userMessage, outgoingAttachments)
                 val result = if (webQuery != null) ApiClient.searchAndSummarize(webQuery)
+                    else if (imageRequest != null) ApiClient.generateImage(imageRequest)
                     else if (mediaEdit != null) {
                         val item = outgoingAttachments.optJSONObject(0)!!
                         ApiClient.processMediaAttachment(
@@ -148,7 +152,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val answer = result.optString("answer").ifBlank { "Yanıt alınamadı." }
                 val outputFiles = result.optJSONArray("files")
                 lastAnswer = answer
-                val provider = if (webQuery != null) "İNTERNET ARAMASI" else result.optString("provider", "otomatik")
+                val provider = when { webQuery != null -> "İNTERNET ARAMASI"; imageRequest != null -> "GÖRSEL ÜRETİMİ"; else -> result.optString("provider", "otomatik") }
                 val model = result.optString("model", "")
                 val reason = result.optString("routingReason", "")
                 conversation.add("user" to userMessage); conversation.add("assistant" to answer)
@@ -158,7 +162,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (reason.isNotBlank()) append("\nSeçim nedeni: ").append(reason)
                 }
                 if (outputFiles != null && outputFiles.length() > 0) {
-                    addChatBubble("VT AI — DOSYA İŞLEMİ TAMAMLANDI\n$answer", false)
+                    addChatBubble(if (imageRequest != null) "VT AI — GÖRSEL OLUŞTURULDU\n$answer" else "VT AI — DOSYA İŞLEMİ TAMAMLANDI\n$answer", false)
                     var downloadableCount = 0
                     for (i in 0 until outputFiles.length()) {
                         val item = outputFiles.optJSONObject(i) ?: continue
@@ -168,7 +172,8 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             item.optString("base64").ifBlank { item.optString("content") }
                         }
                         if (encoded.isNotBlank()) {
-                            appendDownloadCard(filename, mimeType, encoded)
+                            if (mimeType.startsWith("image/")) appendGeneratedImage(filename, mimeType, encoded)
+                            else appendDownloadCard(filename, mimeType, encoded)
                             downloadableCount++
                         } else {
                             val responseFields = item.keys().asSequence().joinToString(", ").ifBlank { "(alan yok)" }
@@ -213,6 +218,45 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
 
+
+    private fun detectImageRequest(message: String, attachments: JSONArray): String? {
+        if (attachments.length() > 0) return null
+        val m = message.trim().lowercase(Locale("tr", "TR"))
+        val intent = Regex("""(?:resim|görsel|fotoğraf|illüstrasyon|çizim).{0,35}(?:oluştur|üret|hazırla|çiz|yap)|(?:oluştur|üret|hazırla|çiz|yap).{0,35}(?:resim|görsel|fotoğraf|illüstrasyon|çizim)|^çiz\s+""")
+        if (!intent.containsMatchIn(m)) return null
+        return message.trim()
+    }
+
+    private fun appendGeneratedImage(filename: String, mimeType: String, base64: String) {
+        try {
+            val bytes = Base64.decode(base64, Base64.DEFAULT)
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                ?: throw IllegalStateException("Görsel önizlemesi açılamadı.")
+            val image = ImageView(this).apply {
+                setImageBitmap(bitmap)
+                adjustViewBounds = true
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                background = bubbleBackground(false)
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.START
+                setPadding(dp(2), dp(4), dp(2), dp(4))
+                addView(image, LinearLayout.LayoutParams(
+                    (resources.displayMetrics.widthPixels * 0.82f).toInt(),
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
+            }
+            binding.chatContainer.addView(row)
+            chatHistory.append("VT AI: [Oluşturulan görsel: ").append(filename).append("]\n")
+            appendDownloadCard(filename, mimeType, base64)
+        } catch (e: Exception) {
+            appendToChat("Görsel önizlemesi gösterilemedi: ${e.localizedMessage ?: "Bilinmeyen hata"}")
+            appendDownloadCard(filename, mimeType, base64)
+        }
+        binding.scrollView.post { binding.scrollView.fullScroll(View.FOCUS_DOWN) }
+    }
 
     private fun attachFiles(uris: List<Uri>) {
         lifecycleScope.launch {
