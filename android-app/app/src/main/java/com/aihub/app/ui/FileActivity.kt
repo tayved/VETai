@@ -543,6 +543,34 @@ class FileActivity : AppCompatActivity() {
             val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("İndirme dosyası oluşturulamadı.")
             try {
+                // MediaStore bazı cihazlarda çakışma numarasını uzantının sonuna
+                // ekleyebiliyor (ornek.docx(1)). Kaydedilen gerçek adı kontrol et
+                // ve numarayı uzantının önüne taşı.
+                val actualName = contentResolver.query(
+                    uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+                if (!actualName.isNullOrBlank() && actualName != safeName) {
+                    val misplaced = Regex("^(.*?)(\\.[^.]+)\\((\\d+)\\)$").matchEntire(actualName)
+                    val correctedName = if (misplaced != null) {
+                        "${misplaced.groupValues[1]}(${misplaced.groupValues[3]})${misplaced.groupValues[2]}"
+                    } else safeName
+                    if (correctedName != actualName) {
+                        val renamed = contentResolver.update(
+                            uri,
+                            ContentValues().apply {
+                                put(MediaStore.MediaColumns.DISPLAY_NAME, correctedName)
+                            },
+                            null,
+                            null
+                        )
+                        if (renamed <= 0) {
+                            throw IllegalStateException("Dosya adı uzantı korunarak düzeltilemedi.")
+                        }
+                    }
+                }
+
                 contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                     ?: throw IllegalStateException("İşlenmiş dosya kaydedilemedi.")
                 contentResolver.update(uri, ContentValues().apply {
