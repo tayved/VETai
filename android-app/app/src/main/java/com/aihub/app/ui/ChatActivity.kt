@@ -794,6 +794,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setTextColor(if (isUser) Color.rgb(34, 54, 91) else Color.rgb(43, 52, 68))
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(dp(14), dp(11), dp(14), dp(11))
+            setTextIsSelectable(true) // Mesaj içindeki istenen metin bölümü seçilip kopyalanabilir.
             background = bubbleBackground(isUser)
         }
         addBubbleView(bubble, isUser)
