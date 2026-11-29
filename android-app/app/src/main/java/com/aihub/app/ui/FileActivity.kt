@@ -277,14 +277,14 @@ class FileActivity : AppCompatActivity() {
             binding.tvFileResult.text = "Metin bul/değiştir işlemi Word ve Excel dosyalarında (DOC, DOCX, XLS, XLSX) ve PPTX'te desteklenir. PDF için sayfa işlemlerini kullanın."
             return
         }
-        val command = binding.etDocumentCommand.text.toString().trim()
-        val match = Regex("(?is)^\\s*Bul\\s*:\\s*(.*?)\\s*(?:\\||\\n|;)\\s*Değiştir\\s*:\\s*(.*?)\\s*$").find(command)
-        if (match == null || match.groupValues[1].isBlank()) {
-            binding.tvFileResult.text = "Komutu şu biçimde yazın: Bul: eski metin | Değiştir: yeni metin"
+        val oldText = binding.etDocumentFind.text.toString()
+        val newText = binding.etDocumentReplace.text.toString()
+        if (oldText.isBlank()) {
+            binding.etDocumentFind.error = "Aranacak metni girin."
+            binding.tvFileResult.text = "Lütfen Bul alanına değiştirmek istediğiniz metni yazın."
             return
         }
-        val oldText = match.groupValues[1].trim()
-        val newText = match.groupValues[2].trim()
+        binding.etDocumentFind.error = null
         binding.progressBarFile.visibility = View.VISIBLE
         binding.btnApplyDocumentCommand.isEnabled = false
         lifecycleScope.launch {
@@ -310,7 +310,8 @@ class FileActivity : AppCompatActivity() {
                 if (currentPreview.isNotBlank()) {
                     binding.tvDocumentPreview.text = currentPreview.replace(oldText, newText)
                 }
-                binding.etDocumentCommand.text?.clear()
+                binding.etDocumentFind.text?.clear()
+                binding.etDocumentReplace.text?.clear()
             } catch (e: Exception) {
                 binding.tvFileResult.text = "❌ Düzenleme başarısız: " + (e.localizedMessage ?: "Bilinmeyen hata")
             } finally {
