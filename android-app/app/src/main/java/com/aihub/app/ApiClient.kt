@@ -24,6 +24,7 @@ object ApiClient {
     private val client = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(180, TimeUnit.SECONDS).writeTimeout(180, TimeUnit.SECONDS).build()
     private val baseUrl = BuildConfig.API_BASE_URL
     private val searchBaseUrl = BuildConfig.SEARCH_BASE_URL
+    private val fileBaseUrl = BuildConfig.FILE_BASE_URL
 
     suspend fun post(path: String, jsonBody: JSONObject): JSONObject = postTo(baseUrl, path, jsonBody)
     private suspend fun postTo(root: String, path: String, jsonBody: JSONObject): JSONObject = withContext(Dispatchers.IO) {
@@ -200,12 +201,12 @@ object ApiClient {
     suspend fun generateAudio(text: String, voice: String = "asteria"): String =
         post("/media/audio", JSONObject().apply { put("text", text); put("voice", voice) }).optString("key", "")
     fun getImageUrl(key: String): String = "$baseUrl/media/download/$key"
-    suspend fun createExcel(filename: String, sheets: JSONArray): String =
-        post("/files/excel", JSONObject().apply { put("filename", filename); put("sheets", sheets); put("format", "csv") }).optString("key", "")
-    suspend fun createWord(filename: String, title: String, paragraphs: List<String>): String =
-        post("/files/word", JSONObject().apply { put("filename", filename); put("title", title); put("paragraphs", JSONArray(paragraphs)) }).optString("key", "")
-    suspend fun aiGenerateFile(filename: String, topic: String, fileType: String): String =
-        post("/files/ai-generate", JSONObject().apply { put("filename", filename); put("topic", topic); put("fileType", fileType) }).optString("key", "")
+    suspend fun createExcel(filename: String, sheets: JSONArray): JSONObject =
+        postTo(fileBaseUrl, "/excel", JSONObject().apply { put("filename", filename); put("sheets", sheets); put("format", "xml") })
+    suspend fun createWord(filename: String, title: String, paragraphs: List<String>): JSONObject =
+        postTo(fileBaseUrl, "/word", JSONObject().apply { put("filename", filename); put("title", title); put("paragraphs", JSONArray(paragraphs)) })
+    suspend fun aiGenerateFile(filename: String, topic: String, fileType: String): JSONObject =
+        postTo(fileBaseUrl, "/ai-generate", JSONObject().apply { put("filename", filename); put("topic", topic); put("fileType", fileType) })
     suspend fun listFiles(): JSONArray = JSONObject(get("/files/list")).optJSONArray("files") ?: JSONArray()
     fun getFileUrl(key: String): String = "$baseUrl/files/download/$key"
     suspend fun search(query: String, limit: Int = 5): JSONArray =
