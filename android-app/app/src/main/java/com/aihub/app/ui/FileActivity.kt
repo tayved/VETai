@@ -90,6 +90,8 @@ class FileActivity : AppCompatActivity() {
             ))
         }
         binding.btnProcessMedia.setOnClickListener { processSelectedMedia() }
+        binding.btnPreviewMedia.setOnClickListener { previewSelectedMedia() }
+        binding.btnApplyDocumentCommand.setOnClickListener { applyDocumentCommand() }
         binding.btnCreatePdf.setOnClickListener { createPdfDocument() }
 
         binding.btnCreateExcel.setOnClickListener {
@@ -224,6 +226,98 @@ class FileActivity : AppCompatActivity() {
         val bytes = Base64.decode(encoded, Base64.DEFAULT)
         if (bytes.isEmpty()) throw IllegalStateException("Oluşturulan dosya boş.")
         saveToDownloads(filename, mimeType, bytes)
+    }
+
+    private fun previewSelectedMedia() {
+        val uri = selectedMediaUri ?: run {
+            binding.tvDocumentPreview.text = "Önce bir dosya seçin."
+            return
+        }
+        val extension = selectedMediaName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        binding.progressBarFile.visibility = View.VISIBLE
+        binding.btnPreviewMedia.isEnabled = false
+        binding.tvDocumentPreview.text = "Dosya içeriği okunuyor…"
+        lifecycleScope.launch {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Dosya okunamadı.")
+                if (bytes.isEmpty()) throw IllegalStateException("Dosya boş.")
+                if (bytes.size > 15 * 1024 * 1024) throw IllegalStateException("Dosya 15 MB sınırını aşıyor.")
+                val preview = when (extension) {
+                    "pdf" -> ApiClient.processMediaAttachment(
+                        selectedMediaName, mime, Base64.encodeToString(bytes, Base64.NO_WRAP),
+                        "extract_pdf_text", JSONObject()
+                    ).optString("answer")
+                    "doc", "docx", "xls", "xlsx", "pptx" -> ApiClient.processMediaAttachment(
+                        selectedMediaName, mime, Base64.encodeToString(bytes, Base64.NO_WRAP),
+                        "extract_office_text", JSONObject()
+                    ).optString("answer")
+                    "txt", "csv", "html", "xml", "json", "md" -> bytes.toString(Charsets.UTF_8)
+                    else -> throw IllegalArgumentException("Bu dosya türü için metin önizlemesi henüz desteklenmiyor. PDF, Word, Excel, PowerPoint, TXT ve CSV deneyin.")
+                }
+                binding.tvDocumentPreview.text = preview.ifBlank { "Dosyada görüntülenecek metin bulunamadı." }
+                binding.tvFileResult.text = "İçerik görüntülendi. Düzenleme komutunu aşağıya yazabilirsiniz."
+            } catch (e: Exception) {
+                binding.tvDocumentPreview.text = "Önizleme açılamadı: " + (e.localizedMessage ?: "Bilinmeyen hata")
+            } finally {
+                binding.progressBarFile.visibility = View.GONE
+                binding.btnPreviewMedia.isEnabled = true
+            }
+        }
+    }
+
+    private fun applyDocumentCommand() {
+        val uri = selectedMediaUri ?: run {
+            binding.tvFileResult.text = "Önce düzenlenecek dosyayı seçin."
+            return
+        }
+        val extension = selectedMediaName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (extension !in setOf("doc", "docx", "xls", "xlsx", "pptx")) {
+            binding.tvFileResult.text = "Metin bul/değiştir işlemi Word ve Excel dosyalarında (DOC, DOCX, XLS, XLSX) ve PPTX'te desteklenir. PDF için sayfa işlemlerini kullanın."
+            return
+        }
+        val command = binding.etDocumentCommand.text.toString().trim()
+        val match = Regex("(?is)^\\s*Bul\\s*:\\s*(.*?)\\s*(?:\\||\\n|;)\\s*Değiştir\\s*:\\s*(.*?)\\s*$").find(command)
+        if (match == null || match.groupValues[1].isBlank()) {
+            binding.tvFileResult.text = "Komutu şu biçimde yazın: Bul: eski metin | Değiştir: yeni metin"
+            return
+        }
+        val oldText = match.groupValues[1].trim()
+        val newText = match.groupValues[2].trim()
+        binding.progressBarFile.visibility = View.VISIBLE
+        binding.btnApplyDocumentCommand.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Dosya okunamadı.")
+                val options = JSONObject().put("find", oldText).put("replace", newText)
+                val result = ApiClient.processMediaAttachment(
+                    selectedMediaName, mime, Base64.encodeToString(bytes, Base64.NO_WRAP),
+                    "replace_office_text", options
+                )
+                val files = result.optJSONArray("files")
+                if (files == null || files.length() == 0) throw IllegalStateException(result.optString("answer", "Düzenlenmiş dosya alınamadı."))
+                val file = files.optJSONObject(0) ?: throw IllegalStateException("Düzenlenmiş dosya bilgisi alınamadı.")
+                val outputName = file.optString("filename", "VT-AI-duzenlenmis-" + selectedMediaName)
+                val outputMime = file.optString("mimeType", mime)
+                val outputBytes = Base64.decode(file.optString("data"), Base64.DEFAULT)
+                if (outputBytes.isEmpty()) throw IllegalStateException("Düzenlenmiş dosya boş.")
+                saveToDownloads(outputName, outputMime, outputBytes)
+                binding.tvFileResult.text = "✅ Düzenleme tamamlandı. Orijinal dosya korunarak yeni dosya İndirilenler klasörüne kaydedildi: " + outputName
+                val currentPreview = binding.tvDocumentPreview.text.toString()
+                if (currentPreview.isNotBlank()) {
+                    binding.tvDocumentPreview.text = currentPreview.replace(oldText, newText)
+                }
+                binding.etDocumentCommand.text?.clear()
+            } catch (e: Exception) {
+                binding.tvFileResult.text = "❌ Düzenleme başarısız: " + (e.localizedMessage ?: "Bilinmeyen hata")
+            } finally {
+                binding.progressBarFile.visibility = View.GONE
+                binding.btnApplyDocumentCommand.isEnabled = true
+            }
+        }
     }
 
     private fun processSelectedMedia() {
