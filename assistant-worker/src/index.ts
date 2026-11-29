@@ -803,7 +803,7 @@ export default {
     }
 
     // Build status and private artifact download are proxied through the Worker.
-    const buildStatusMatch = url.pathname.match(/^\\/build\\/status\\/(\\d+)$/);
+    const buildStatusMatch = url.pathname.match(/^\/build\/status\/(\d+)$/);
     if (buildStatusMatch && request.method === "GET") {
       try {
         const runId = buildStatusMatch[1];
@@ -823,7 +823,7 @@ export default {
         return Response.json({ success:false, error:error instanceof Error ? error.message : "Derleme durumu alınamadı." }, { status:502, headers:cors });
       }
     }
-    const buildDownloadMatch = url.pathname.match(/^\\/build\\/download\\/(\\d+)$/);
+    const buildDownloadMatch = url.pathname.match(/^\/build\/download\/(\d+)$/);
     if (buildDownloadMatch && request.method === "GET") {
       try {
         const download = await githubApi(env, "/repos/tayved/VETai/actions/artifacts/" + buildDownloadMatch[1] + "/zip");
