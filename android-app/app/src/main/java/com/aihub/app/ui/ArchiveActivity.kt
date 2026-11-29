@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
-import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -24,20 +23,33 @@ import java.util.Locale
 class ArchiveActivity : AppCompatActivity() {
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
-    private var allFiles: List<File> = emptyList()
-    private var selectedCategory = "Tümü"
     private lateinit var info: TextView
+    private lateinit var pathLabel: TextView
+    private var allEntries: List<File> = emptyList()
+    private var selectedCategory = "Tümü"
+    private lateinit var currentDir: File
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = "Dosya Arşivi"
+        currentDir = ArchiveStore.directory(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
             setBackgroundColor(android.graphics.Color.rgb(243, 246, 251))
         }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val up = actionText("‹ Geri") { navigateUp() }
+        actions.addView(up, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val create = actionText("＋ Klasör oluştur") { createFolder() }
+        actions.addView(create, LinearLayout.LayoutParams(0, dp(44), 1f))
+        root.addView(actions)
+        pathLabel = TextView(this).apply {
+            textSize = 12f; setTextColor(0xff667085.toInt()); setPadding(0, dp(2), 0, dp(8))
+        }
+        root.addView(pathLabel)
         search = EditText(this).apply {
-            hint = "Dosyalarda ara"
+            hint = "Dosya ve klasörlerde ara"
             setSingleLine(true)
             setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
         }
@@ -45,18 +57,12 @@ class ArchiveActivity : AppCompatActivity() {
         val filters = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Tümü", "Belgeler", "PDF", "Görseller", "Ses", "Video", "Diğer").forEach { category ->
-            val chip = TextView(this).apply {
-                text = category; textSize = 12f
-                setPadding(dp(14), dp(8), dp(14), dp(8))
-                isClickable = true; isFocusable = true
-                setOnClickListener { selectedCategory = category; render(search.text?.toString().orEmpty()) }
-            }
-            filterRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+            val chip = actionText(category) { selectedCategory = category; render(search.text?.toString().orEmpty()) }
+            filterRow.addView(chip, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(6) })
         }
         filters.addView(filterRow)
         root.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         info = TextView(this).apply {
-            text = "VT AI ile oluşturduğun veya düzenlediğin dosyalar burada saklanır."
             textSize = 12f; setTextColor(0xff667085.toInt()); setPadding(0, dp(4), 0, dp(8))
         }
         root.addView(info)
@@ -75,55 +81,124 @@ class ArchiveActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); refresh() }
 
+    private fun actionText(label: String, action: () -> Unit) = TextView(this).apply {
+        text = label; textSize = 13f; gravity = Gravity.CENTER
+        setTextColor(0xff315b91.toInt())
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(android.graphics.Color.WHITE); cornerRadius = dp(12).toFloat()
+            setStroke(dp(1), 0xffdce5f1.toInt())
+        }
+        isClickable = true; isFocusable = true
+        setOnClickListener { action() }
+    }
+
     private fun refresh() {
-        allFiles = ArchiveStore.files(this)
+        if (!currentDir.exists() || !currentDir.isDirectory) currentDir = ArchiveStore.directory(this)
+        allEntries = currentDir.listFiles()?.sortedWith(compareBy<File> { !it.isDirectory }.thenByDescending { it.lastModified() }) ?: emptyList()
+        pathLabel.text = "Arşiv" + currentDir.absolutePath.removePrefix(ArchiveStore.directory(this).absolutePath).replace(File.separator, "  ›  ")
+        val all = ArchiveStore.directory(this).walkTopDown().filter { it.isFile }.toList()
+        info.text = "${all.size} dosya  •  ${android.text.format.Formatter.formatShortFileSize(this, all.sumOf { it.length() })} kullanılıyor"
         render(search.text?.toString().orEmpty())
     }
 
     private fun render(query: String) {
         list.removeAllViews()
-        val filtered = allFiles.filter { file -> file.name.contains(query, ignoreCase = true) && (selectedCategory == "Tümü" || category(file) == selectedCategory) }
-        val totalBytes = allFiles.sumOf { it.length() }
-        info.text = "${allFiles.size} dosya  •  ${android.text.format.Formatter.formatShortFileSize(this, totalBytes)} kullanılıyor"
+        val filtered = allEntries.filter { file ->
+            file.name.contains(query, ignoreCase = true) &&
+                (file.isDirectory || selectedCategory == "Tümü" || category(file) == selectedCategory)
+        }
         if (filtered.isEmpty()) {
             val empty = TextView(this).apply {
-                text = if (allFiles.isEmpty()) "Arşiv henüz boş. VT AI ile bir dosya oluşturduğunda veya düzenlediğinde burada görünecek." else "Bu kategori veya aramayla eşleşen dosya bulunamadı."
-                textSize = 15f
-                gravity = Gravity.CENTER
-                setPadding(dp(20), dp(36), dp(20), dp(36))
-                setTextColor(0xff667085.toInt())
+                text = if (allEntries.isEmpty()) "Bu klasör boş. Yeni klasör oluşturabilir veya VT AI ile dosya kaydedebilirsin." else "Bu aramayla eşleşen dosya bulunamadı."
+                textSize = 14f; gravity = Gravity.CENTER
+                setPadding(dp(20), dp(36), dp(20), dp(36)); setTextColor(0xff667085.toInt())
             }
-            list.addView(empty)
-            return
+            list.addView(empty); return
         }
         filtered.forEach { file ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(android.graphics.Color.WHITE)
-                    cornerRadius = dp(14).toFloat()
+                    setColor(android.graphics.Color.WHITE); cornerRadius = dp(14).toFloat()
                 }
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { openFile(file) }
-                setOnLongClickListener { confirmDelete(file); true }
+                isClickable = true; isFocusable = true
+                setOnClickListener { if (file.isDirectory) { currentDir = file; search.setText(""); refresh() } else openFile(file) }
+                setOnLongClickListener { showEntryActions(file); true }
             }
             val title = TextView(this).apply {
-                text = "${icon(file.name)}  ${file.name}"
-                textSize = 15f
-                setTextColor(0xff263449.toInt())
+                text = if (file.isDirectory) "📁  ${file.name}" else "${icon(file.name)}  ${file.name}"
+                textSize = 15f; setTextColor(0xff263449.toInt())
             }
             val detail = TextView(this).apply {
-                text = "${android.text.format.Formatter.formatShortFileSize(this@ArchiveActivity, file.length())}  •  ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale("tr", "TR")).format(Date(file.lastModified()))}\nAçmak için dokun • Silmek için basılı tut"
-                textSize = 11f
-                setTextColor(0xff778196.toInt())
-                setPadding(0, dp(5), 0, 0)
+                text = if (file.isDirectory) "${file.listFiles()?.size ?: 0} öğe  •  Açmak için dokun" else
+                    "${android.text.format.Formatter.formatShortFileSize(this@ArchiveActivity, file.length())}  •  ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale("tr", "TR")).format(Date(file.lastModified()))}\nAçmak için dokun • İşlemler için basılı tut"
+                textSize = 11f; setTextColor(0xff778196.toInt()); setPadding(0, dp(5), 0, 0)
             }
-            row.addView(title)
-            row.addView(detail)
+            row.addView(title); row.addView(detail)
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
+    }
+
+    private fun navigateUp() {
+        val root = ArchiveStore.directory(this)
+        if (currentDir.absolutePath != root.absolutePath) {
+            currentDir = currentDir.parentFile ?: root
+            refresh()
+        } else finish()
+    }
+
+    override fun onBackPressed() {
+        val root = ArchiveStore.directory(this)
+        if (currentDir.absolutePath != root.absolutePath) navigateUp() else super.onBackPressed()
+    }
+
+    private fun createFolder() {
+        val input = EditText(this).apply { hint = "Klasör adı"; setSingleLine(true) }
+        AlertDialog.Builder(this).setTitle("Yeni klasör").setView(input)
+            .setNegativeButton("Vazgeç", null)
+            .setPositiveButton("Oluştur") { _, _ ->
+                val name = cleanName(input.text.toString())
+                if (name.isBlank()) { toast("Geçerli bir klasör adı gir."); return@setPositiveButton }
+                val folder = File(currentDir, name)
+                if (folder.exists()) toast("Bu ad zaten kullanılıyor.")
+                else if (folder.mkdir()) { toast("Klasör oluşturuldu."); refresh() } else toast("Klasör oluşturulamadı.")
+            }.show()
+    }
+
+    private fun showEntryActions(file: File) {
+        val options = if (file.isDirectory) arrayOf("Yeniden adlandır", "Sil") else arrayOf("Yeniden adlandır", "Paylaş", "Sil")
+        AlertDialog.Builder(this).setTitle(file.name).setItems(options) { _, which ->
+            when (options[which]) {
+                "Yeniden adlandır" -> rename(file)
+                "Paylaş" -> share(file)
+                "Sil" -> confirmDelete(file)
+            }
+        }.show()
+    }
+
+    private fun rename(file: File) {
+        val input = EditText(this).apply { setSingleLine(true); setText(file.name); setSelection(file.nameWithoutExtension.length) }
+        AlertDialog.Builder(this).setTitle("Yeniden adlandır").setView(input)
+            .setNegativeButton("Vazgeç", null)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val name = cleanName(input.text.toString())
+                if (name.isBlank()) { toast("Geçerli bir ad gir."); return@setPositiveButton }
+                val target = File(file.parentFile, name)
+                if (target.exists()) toast("Bu ad zaten kullanılıyor.")
+                else if (file.renameTo(target)) { toast("Adı değiştirildi."); refresh() } else toast("Yeniden adlandırılamadı.")
+            }.show()
+    }
+
+    private fun share(file: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "*/*"
+            val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(send, "Dosyayı paylaş"))
+        } catch (_: Exception) { toast("Dosya paylaşılamadı.") }
     }
 
     private fun openFile(file: File) {
@@ -131,21 +206,22 @@ class ArchiveActivity : AppCompatActivity() {
             val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
             val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "*/*"
             startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        } catch (_: Exception) {
-            Toast.makeText(this, "Bu dosyayı açabilecek bir uygulama bulunamadı.", Toast.LENGTH_LONG).show()
-        }
+        } catch (_: Exception) { toast("Bu dosyayı açabilecek bir uygulama bulunamadı.") }
     }
 
     private fun confirmDelete(file: File) {
-        AlertDialog.Builder(this)
-            .setTitle("Dosya silinsin mi?")
-            .setMessage(file.name)
+        AlertDialog.Builder(this).setTitle(if (file.isDirectory) "Klasör silinsin mi?" else "Dosya silinsin mi?")
+            .setMessage(if (file.isDirectory) "Yalnızca boş klasörler silinebilir.\n${file.name}" else file.name)
             .setNegativeButton("Vazgeç", null)
             .setPositiveButton("Sil") { _, _ ->
-                if (file.delete()) Toast.makeText(this, "Dosya arşivden silindi.", Toast.LENGTH_SHORT).show()
+                val deleted = if (file.isDirectory) file.delete() else file.delete()
+                if (deleted) toast("Arşivden silindi.") else toast(if (file.isDirectory) "Klasör boş değil. Önce içindekileri taşı veya sil." else "Dosya silinemedi.")
                 refresh()
             }.show()
     }
+
+    private fun cleanName(value: String): String = value.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_").take(100)
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     private fun category(file: File): String = when (file.extension.lowercase(Locale.ROOT)) {
         "pdf" -> "PDF"
