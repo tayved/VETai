@@ -159,6 +159,11 @@ object ApiClient {
         })
     suspend fun chat(message: String, provider: String = "gemini", apiProfiles: JSONArray = JSONArray(), attachments: JSONArray = JSONArray()): JSONObject =
         post("/chat", JSONObject().apply { put("message", message); put("provider", provider); put("apiProfiles", apiProfiles); put("attachments", attachments) })
+    suspend fun applyCodeFixes(attachments: JSONArray, fixPlan: JSONObject): JSONObject =
+        post("/code/fix/apply", JSONObject().apply {
+            put("attachments", attachments)
+            put("changes", fixPlan.optJSONArray("changes") ?: JSONArray())
+        })
     suspend fun chat(messages: JSONArray): String {
         val transcript = buildString {
             for (i in 0 until messages.length()) {
