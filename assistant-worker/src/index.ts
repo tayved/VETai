@@ -746,7 +746,7 @@ async function startGitHubBuild(env: Env, files: OriginalAttachment[], target: "
 
 type ProjectFixChange = { path: string; content: string; reason?: string };
 
-async function createProjectFixPlan(env: Env, instruction: string, originals: OriginalAttachment[]): Promise<{ summary: string; changes: ProjectFixChange[]; provider: Provider; model: string }> {
+async function createProjectFixPlan(env: Env, instruction: string, originals: OriginalAttachment[]): Promise<{ summary: string; changes: ProjectFixChange[]; provider: Provider | "cloudflare"; model: string }> {
   const project = new JSZip();
   for (const source of originals) {
     const safeName = source.name.replace(/\\/g, "/").replace(/^\/+/, "");
@@ -836,7 +836,7 @@ async function createProjectFixPlan(env: Env, instruction: string, originals: Or
       for (const item of parsed.changes) {
         const path = String(item.path || "").replace(/\\/g, "/");
         const content = String(item.content ?? "");
-        if (!path || path.startsWith("/") || path.split("/").some(part => part === ".." || part === ".") || path.includes("\\0")) throw new Error("Cloudflare AI güvenli olmayan dosya yolu üretti.");
+        if (!path || path.startsWith("/") || path.split("/").some(part => part === ".." || part === ".") || path.includes("\0")) throw new Error("Cloudflare AI güvenli olmayan dosya yolu üretti.");
         const ext = path.split(".").pop()?.toLowerCase() || "";
         if (!CODE_EXTENSIONS.has(ext) || !reviewedPaths.has(path) || seen.has(path)) throw new Error("Cloudflare AI yalnızca tamamı incelenen kaynak kod dosyalarını değiştirebilir: " + path);
         if (!content.trim() || content.length > 120000) throw new Error("Cloudflare AI düzeltilmiş dosya içeriği boş veya çok büyük: " + path);
@@ -847,7 +847,7 @@ async function createProjectFixPlan(env: Env, instruction: string, originals: Or
         return {
           summary: String(parsed.summary || "Cloudflare AI ile düzeltme önerileri hazırlandı.").slice(0, 1200),
           changes,
-          provider: "gemini",
+          provider: "cloudflare",
           model: "Cloudflare Workers AI / GLM-4.7-Flash"
         };
       }
