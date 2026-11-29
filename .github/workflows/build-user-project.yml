@@ -79,11 +79,14 @@ jobs:
             ROOT="project"
             # ZIP files often contain one or more enclosing folders.
             # Prefer the actual Gradle root instead of the extraction directory.
-            CANDIDATE="$(find project -type f \\( -name gradlew -o -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
+            CANDIDATE="$(find project -type f -name gradlew -print -quit)"
+            if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name settings.gradle -print -quit)"; fi
+            if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name settings.gradle.kts -print -quit)"; fi
             if [ -n "$CANDIDATE" ]; then
               ROOT="$(dirname "$CANDIDATE")"
             else
-              CANDIDATE="$(find project -type f \\( -name build.gradle -o -name build.gradle.kts \\) ! -path '*/app/*' -print -quit)"
+              CANDIDATE="$(find project -type f -name build.gradle -not -path '*/app/*' -print -quit)"
+              if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name build.gradle.kts -not -path '*/app/*' -print -quit)"; fi
               if [ -n "$CANDIDATE" ]; then ROOT="$(dirname "$CANDIDATE")"; fi
             fi
           fi
