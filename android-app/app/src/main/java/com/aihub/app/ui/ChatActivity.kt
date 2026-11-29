@@ -45,6 +45,8 @@ import android.content.pm.PackageManager as AndroidPackageManager
 import androidx.lifecycle.lifecycleScope
 import com.aihub.app.ApiClient
 import com.aihub.app.reminders.ReminderStore
+import com.aihub.app.archive.ArchiveStore
+import com.aihub.app.ui.ArchiveActivity
 import android.Manifest.permission.POST_NOTIFICATIONS
 import com.aihub.app.databinding.ActivityChatBinding
 import kotlinx.coroutines.launch
@@ -106,6 +108,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         findViewById<View>(com.aihub.app.R.id.btnCopyChat).setOnClickListener { copyChat() }
         binding.btnAttach.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
         findViewById<View>(com.aihub.app.R.id.btnAlarmMusic).setOnClickListener { showAlarmSettings() }
+        findViewById<View>(com.aihub.app.R.id.btnArchive).setOnClickListener { startActivity(Intent(this, ArchiveActivity::class.java)) }
         binding.btnVoice.setOnClickListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -686,6 +689,8 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun appendDownloadCard(filename: String, mimeType: String, base64: String) {
         val safeName = filename.replace("/", "_").replace("\\", "_")
+        try { ArchiveStore.save(this, safeName, Base64.decode(base64, Base64.DEFAULT)) }
+        catch (e: Exception) { appendToChat("Arşive kaydedilemedi: ${e.localizedMessage ?: "Bilinmeyen hata"}") }
         chatHistory.append("VT AI: 📄 ").append(filename).append(" — İndirmek için dokunun\n")
         val card = TextView(this).apply {
             text = "📄  $filename\n⬇  İndirmek için dokunun"
