@@ -153,7 +153,7 @@ async function extractAttachments(files: IncomingFile[]): Promise<{ text: string
     const ext = name.split(".").pop()?.toLowerCase() || "";
     originals.push({ name, mimeType: mime, bytes, ext });
     const decode = () => new TextDecoder().decode(bytes);
-    if (/^(text\/|application\/(json|xml))/.test(mime) || ["txt","csv","json","xml","md","log","html","htm","yaml","yml","ini","js","ts","kt","java","py","css","sql","rtf"].includes(ext)) {
+    if (/^(text\/|application\/(json|xml))/.test(mime) || ["txt","csv","json","xml","md","log","html","htm","yaml","yml","ini","js","ts","kt","java","py","css","sql","rtf"].includes(ext) || CODE_EXTENSIONS.has(ext)) {
       let value = decode();
       if (ext === "rtf") value = value.replace(/\\par[d]?/g,"\n").replace(/\\'[0-9a-f]{2}/gi," ").replace(/\\[a-z]+\d* ?/gi," ").replace(/[{}]/g," ");
       textParts.push("\n\n--- " + name + " ---\n" + value.slice(0,100000));
