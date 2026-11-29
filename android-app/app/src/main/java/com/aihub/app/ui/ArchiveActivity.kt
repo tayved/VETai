@@ -261,6 +261,16 @@ class ArchiveActivity : AppCompatActivity() {
         }
     }
 
+    private fun showSortOptions() {
+        val options = arrayOf("En yeni", "En eski", "Ad (A-Z)", "En büyük")
+        AlertDialog.Builder(this).setTitle("Dosyaları sırala")
+            .setSingleChoiceItems(options, options.indexOf(selectedSort).coerceAtLeast(0)) { dialog, which ->
+                selectedSort = options[which]
+                dialog.dismiss()
+                render(search.text?.toString().orEmpty())
+            }.setNegativeButton("Kapat", null).show()
+    }
+
     private fun importFiles(uris: List<Uri>) {
         var imported = 0
         var failed = 0
@@ -278,7 +288,7 @@ class ArchiveActivity : AppCompatActivity() {
                     val extension = safeName.substringAfterLast('.', "").let { if (it == safeName) "" else ".$it" }
                     var suffix = 2
                     do {
-                        target = File(currentDir, "\${base}_$suffix$extension")
+                        target = File(currentDir, "${base}_$suffix$extension")
                         suffix++
                     } while (target.exists())
                 }
