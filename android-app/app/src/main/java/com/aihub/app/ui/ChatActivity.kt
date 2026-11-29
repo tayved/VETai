@@ -123,10 +123,10 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         binding = ActivityChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        title = "VEDAT TAYIZ"
+        title = "VETA AI ASISTAN"
         textToSpeech = TextToSpeech(this, this)
         ReminderStore.restore(this)
-        appendToChat("VEDAT TAYIZ'e hoş geldiniz!\nSorunuzu yazabilir veya mikrofonla söyleyebilirsiniz. Asistanın adını Ayarlar bölümünden istediğiniz zaman belirleyebilirsiniz. İnternet araması için 'İnternette ara: ...' deyin.\n\n")
+        appendToChat("VETA AI ASISTAN'a hoş geldiniz!\nSorunuzu yazabilir veya mikrofonla söyleyebilirsiniz. Asistanın adını Ayarlar bölümünden istediğiniz zaman belirleyebilirsiniz. İnternet araması için 'İnternette ara: ...' deyin.\n\n")
         binding.btnSend.setOnClickListener { sendMessage() }
         binding.btnApiSettings.setOnClickListener { showApiManager() }
         findViewById<View>(com.aihub.app.R.id.btnCopyChat).setOnClickListener { copyChat() }
@@ -218,7 +218,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
                 val assistantName = getAssistantName()
-                putExtra(RecognizerIntent.EXTRA_PROMPT, if (assistantName.isBlank()) "VEDAT TAYIZ asistanına söyleyin" else assistantName + " asistanına söyleyin")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, if (assistantName.isBlank()) "VETA AI ASISTAN asistanına söyleyin" else assistantName + " asistanına söyleyin")
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
             binding.btnVoice.text = "Dinleme açılıyor…"
