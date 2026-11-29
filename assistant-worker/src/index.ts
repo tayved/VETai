@@ -392,8 +392,30 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
   const changes = Array.isArray(plan.changes) ? plan.changes.slice(0, 100) : [];
   if (!changes.length) throw new Error("AI, dosyada uygulanabilir ve doğrulanabilir bir değişiklik bulamadı.");
   if (ext === "docx" && zip) {
+    const docxPlan = plan as any;
     let applied = 0;
-    const paragraphs = documentXml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
+    let workingXml = documentXml;
+    // Tam paragraf eşleşmesiyle paragraf silme.
+    for (const target of (Array.isArray(docxPlan.removeParagraphs) ? docxPlan.removeParagraphs : []).slice(0, 50)) {
+      if (typeof target !== "string" || !target.trim()) continue;
+      let removed = false;
+      workingXml = workingXml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, (paragraph) => {
+        if (removed) return paragraph;
+        const text = [...paragraph.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map((t: RegExpMatchArray) => xmlDecode(t[1])).join("");
+        if (text.trim() === target.trim()) { removed = true; applied++; return ""; }
+        return paragraph;
+      });
+    }
+    // Belge sonuna yeni Word paragrafı ekleme.
+    const additions = (Array.isArray(docxPlan.appendParagraphs) ? docxPlan.appendParagraphs : [])
+      .filter((v: unknown) => typeof v === "string" && v.trim()).slice(0, 50)
+      .map((v: string) => '<w:p><w:r><w:t xml:space="preserve">' + xmlEncode(v) + '</w:t></w:r></w:p>').join("");
+    if (additions) {
+      if (!workingXml.includes("</w:body>")) throw new Error("Word belgesinin gövde alanı bulunamadı.");
+      workingXml = workingXml.replace("</w:body>", additions + "</w:body>");
+      applied += docxPlan.appendParagraphs.filter((v: unknown) => typeof v === "string" && v.trim()).length;
+    }
+    const paragraphs = workingXml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
       let joined = [...paragraph.matchAll(/<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g)]
         .map(t => xmlDecode(t[2])).join("");
       if (!joined) return paragraph;
@@ -446,7 +468,7 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
         return "<w:t" + attrs + "></w:t>";
       });
     });
-    if (applied === 0) throw new Error("AI'nin bulduğu metin Word belgesindeki paragraf metniyle eşleşmedi. Metin farklı paragraflara bölünmüş olabilir; orijinal dosya değiştirilmedi.");
+    if (applied === 0) throw new Error("Word belgesinde uygulanabilir paragraf silme, paragraf ekleme veya metin değiştirme işlemi bulunamadı; orijinal dosya değiştirilmedi.");
     zip.file("word/document.xml", paragraphs);
     const out = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
     return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", data: bytesToBase64(out), summary: plan.summary || "İstenen değişiklikler orijinal Word belgesine uygulandı." };
