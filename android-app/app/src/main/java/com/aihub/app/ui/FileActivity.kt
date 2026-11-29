@@ -34,11 +34,20 @@ class FileActivity : AppCompatActivity() {
     private var selectedMediaName: String = "dosya"
     private var previewBitmap: Bitmap? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var mediaDurationMs: Long = 0L
 
     private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedMediaUri = uri
             selectedMediaName = queryDisplayName(uri) ?: "dosya"
+            previewBitmap = null
+            mediaDurationMs = 0L
+            mediaPlayer?.release()
+            mediaPlayer = null
+            binding.cropSelectionOverlay.visibility = View.GONE
+            binding.rangeTimeline.visibility = View.GONE
+            binding.tvTimelineHelp.visibility = View.GONE
+            binding.mediaPreviewFrame.visibility = View.GONE
             binding.tvSelectedMedia.text = "Seçilen dosya: $selectedMediaName"
             configureMediaOperations(selectedMediaName)
             binding.btnProcessMedia.isEnabled = visibleMediaOperationIndices.isNotEmpty()
@@ -113,9 +122,12 @@ class FileActivity : AppCompatActivity() {
         binding.btnMediaSave.setOnClickListener { savePreviewMedia() }
         binding.btnMediaCut.setOnClickListener {
             val cutPosition = visibleMediaOperationIndices.indexOf(8)
-            if (cutPosition >= 0) binding.spinnerMediaOperation.setSelection(cutPosition)
-            binding.etMediaOption1.requestFocus()
-            binding.tvFileResult.text = "Kesme işlemi için başlangıç ve süreyi saniye olarak girin."
+            if (cutPosition >= 0) {
+                binding.spinnerMediaOperation.setSelection(cutPosition)
+                processSelectedMedia()
+            } else {
+                binding.tvFileResult.text = "Önce ses veya video dosyası seçip önizlemeyi açın."
+            }
         }
         // İç önizleme kaydırılırken dış sayfanın kaydırmasını engelle.
         binding.scrollDocumentPreview.setOnTouchListener { view, event ->
@@ -247,7 +259,7 @@ class FileActivity : AppCompatActivity() {
             4 -> { firstHint = "Genişlik (piksel)"; secondHint = "Yükseklik (piksel)"; needsFirst = true; needsSecond = true }
             5, 12 -> { firstHint = if (operationIndex == 5) "Hedef biçim: PNG, JPG veya WEBP" else "Hedef biçim: MP3, WAV, MP4 veya WEBM"; secondHint = ""; needsFirst = true; needsSecond = false }
             6 -> { firstHint = "Döndürme açısı: 90, 180 veya 270"; secondHint = ""; needsFirst = true; needsSecond = false }
-            8 -> { firstHint = "Başlangıç zamanı (saniye)"; secondHint = "Kesilecek süre (saniye)"; needsFirst = true; needsSecond = true }
+            8 -> { firstHint = ""; secondHint = ""; needsFirst = false; needsSecond = false }
             9 -> { firstHint = "Ses çarpanı (0–4; 1 = değişiklik yok)"; secondHint = ""; needsFirst = true; needsSecond = false }
             else -> { firstHint = ""; secondHint = ""; needsFirst = false; needsSecond = false }
         }
@@ -402,21 +414,35 @@ class FileActivity : AppCompatActivity() {
                 previewBitmap = bitmap
                 binding.imageMediaPreview.setImageBitmap(bitmap)
                 binding.imageMediaPreview.visibility = View.VISIBLE
+                binding.cropSelectionOverlay.setImageSize(bitmap.width, bitmap.height)
+                binding.cropSelectionOverlay.visibility = View.VISIBLE
+                binding.rangeTimeline.visibility = View.GONE
+                binding.tvTimelineHelp.visibility = View.GONE
                 binding.btnMediaRotate.visibility = View.VISIBLE
                 binding.btnMediaCrop.visibility = View.VISIBLE
                 binding.btnMediaCut.visibility = View.GONE
             }
             mime.startsWith("video/") -> {
+                binding.cropSelectionOverlay.visibility = View.GONE
                 binding.videoMediaPreview.setVideoURI(uri)
                 binding.videoMediaPreview.visibility = View.VISIBLE
-                binding.videoMediaPreview.setOnPreparedListener { binding.videoMediaPreview.start() }
+                binding.videoMediaPreview.setOnPreparedListener { player ->
+                    mediaDurationMs = player.duration.toLong().coerceAtLeast(1L)
+                    binding.rangeTimeline.setDuration(mediaDurationMs)
+                    binding.rangeTimeline.visibility = View.VISIBLE
+                    binding.tvTimelineHelp.visibility = View.VISIBLE
+                    binding.tvTimelineHelp.text = "Kesilecek başlangıç ve bitiş noktalarını zaman çizgisi üzerindeki tutamaçlardan seçin."
+                    binding.videoMediaPreview.start()
+                }
                 binding.btnMediaRotate.visibility = View.GONE
                 binding.btnMediaCrop.visibility = View.GONE
                 binding.btnMediaCut.visibility = View.VISIBLE
             }
             else -> {
+                binding.cropSelectionOverlay.visibility = View.GONE
                 binding.audioPreviewLabel.text = "♫ Ses dosyası: " + selectedMediaName
                 binding.audioPreviewLabel.visibility = View.VISIBLE
+                binding.rangeTimeline.visibility = View.GONE
                 mediaPlayer?.release()
                 mediaPlayer = MediaPlayer().apply {
                     setAudioAttributes(
@@ -427,7 +453,12 @@ class FileActivity : AppCompatActivity() {
                     )
                     setVolume(1.0f, 1.0f)
                     setDataSource(this@FileActivity, uri)
-                    setOnPreparedListener {
+                    setOnPreparedListener { player ->
+                        mediaDurationMs = player.duration.toLong().coerceAtLeast(1L)
+                        binding.rangeTimeline.setDuration(mediaDurationMs)
+                        binding.rangeTimeline.visibility = View.VISIBLE
+                        binding.tvTimelineHelp.visibility = View.VISIBLE
+                        binding.tvTimelineHelp.text = "Kesilecek başlangıç ve bitiş noktalarını zaman çizgisi üzerindeki tutamaçlardan seçin."
                         start()
                         binding.audioPreviewLabel.text = "♫ Çalıyor: " + selectedMediaName
                     }
@@ -456,14 +487,22 @@ class FileActivity : AppCompatActivity() {
     }
 
     private fun cropPreviewImage() {
-        val source = previewBitmap ?: return
-        val width = (source.width * 0.8f).toInt().coerceAtLeast(1)
-        val height = (source.height * 0.8f).toInt().coerceAtLeast(1)
-        val left = (source.width - width) / 2
-        val top = (source.height - height) / 2
-        previewBitmap = Bitmap.createBitmap(source, left, top, width, height)
+        val source = previewBitmap ?: run {
+            binding.tvFileResult.text = "Önce bir resim açın."
+            return
+        }
+        val rect = binding.cropSelectionOverlay.getBitmapCropRect() ?: run {
+            binding.tvFileResult.text = "Kesme alanı henüz hazır değil."
+            return
+        }
+        if (rect.width() < 2 || rect.height() < 2) {
+            binding.tvFileResult.text = "Lütfen daha geniş bir kesme alanı seçin."
+            return
+        }
+        previewBitmap = Bitmap.createBitmap(source, rect.left, rect.top, rect.width(), rect.height())
         binding.imageMediaPreview.setImageBitmap(previewBitmap)
-        binding.tvFileResult.text = "Resmin ortadaki yüzde 80'lik alanı kırpıldı. Kaydet simgesine basın."
+        binding.cropSelectionOverlay.setImageSize(previewBitmap!!.width, previewBitmap!!.height)
+        binding.tvFileResult.text = "Seçtiğiniz dikdörtgen alan kırpıldı. Sonucu kontrol edip Kaydet'e basın."
     }
 
     private fun savePreviewMedia() {
@@ -641,10 +680,11 @@ class FileActivity : AppCompatActivity() {
             }
             7 -> "ocr_image"
             8 -> {
-                val start = first.replace(',', '.').toDoubleOrNull()
-                val duration = second.replace(',', '.').toDoubleOrNull()
+                val start = if (mediaDurationMs > 0L) binding.rangeTimeline.startMs / 1000.0 else first.replace(',', '.').toDoubleOrNull()
+                val end = if (mediaDurationMs > 0L) binding.rangeTimeline.endMs / 1000.0 else null
+                val duration = if (start != null && end != null) end - start else second.replace(',', '.').toDoubleOrNull()
                 if (start == null || duration == null || start < 0 || duration <= 0) {
-                    binding.tvFileResult.text = "Başlangıç ve süreyi saniye olarak girin. Örnek: 5 ve 12"; return
+                    binding.tvFileResult.text = "Önizlemeyi açın ve zaman çizgisinde başlangıç ile bitiş noktalarını seçin."; return
                 }
                 options.put("start", start); options.put("duration", duration); "trim_media"
             }
