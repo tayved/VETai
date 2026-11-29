@@ -77,7 +77,7 @@ function generateWordHTML(title: string, paragraphs: string[]): string {
   const safeTitle = escapeXml(title);
   const body = (Array.isArray(paragraphs) ? paragraphs : [])
     .map((paragraph) => `<p style="margin-bottom:12pt;">${escapeXml(paragraph)}</p>`)
-    .join("\\n");
+    .join("\n");
 
   return `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -148,7 +148,7 @@ export default {
         let ext: string;
 
         if (fileFormat === "csv") {
-          content = generateCSV(sheets[0].data);
+          content = generateCSV(sheets?.[0]?.data ?? []);
           contentType = "text/csv";
           ext = "csv";
         } else {
@@ -244,7 +244,7 @@ export default {
         if (fileType === "csv" || fileType === "excel") {
           const sheets = (parsed.sheets as { name: string; data: string[][] }[]) ?? [{ name: "Sayfa1", data: [["İçerik"]] }];
           if (fileType === "csv") {
-            content = generateCSV(sheets[0].data);
+            content = generateCSV(sheets?.[0]?.data ?? []);
             contentType = "text/csv";
             ext = "csv";
           } else {
@@ -272,7 +272,7 @@ export default {
 
         return Response.json({
           success: true,
-          filename: `${filename}.${ext}`,
+          filename: `${safeFilename(filename)}.${ext}`,
           contentType,
           content: base64,
           fileType,
