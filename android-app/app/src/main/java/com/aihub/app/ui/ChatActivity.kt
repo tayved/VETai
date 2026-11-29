@@ -579,7 +579,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val renewal = field("Yenilenme tarihi (YYYY-AA-GG)", existing?.renewalDate.orEmpty())
         val remaining = (existing?.tokenLimit ?: 0L) - (existing?.tokensUsed ?: 0L)
         val note = TextView(this).apply {
-            text = "Mevcut kalan: ${if (existing?.tokenLimit ?: 0L > 0L) remaining.coerceAtLeast(0L).toString() else "—"} token\\nBu bilgiler manuel kaydedilir; sağlayıcı hesabından otomatik kota sorgulanmaz."
+            text = "Mevcut kalan: ${if ((existing?.tokenLimit ?: 0L) > 0L) remaining.coerceAtLeast(0L).toString() else "—"} token\\nBu bilgiler manuel kaydedilir; sağlayıcı hesabından otomatik kota sorgulanmaz."
             setPadding(0, dp(8), 0, 0)
             textSize = 13f
         }
