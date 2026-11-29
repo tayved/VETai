@@ -27,6 +27,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -58,6 +59,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val conversation = mutableListOf<Pair<String, String>>()
     private val chatHistory = StringBuilder()
     private var textToSpeech: TextToSpeech? = null
+    private var speechActive = false
     private var lastAnswer = ""
     private var selectedAttachments = JSONArray()
     private val attachmentNames = mutableListOf<String>()
@@ -115,8 +117,22 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
         binding.btnSpeak.setOnClickListener {
-            if (lastAnswer.isNotBlank()) textToSpeech?.speak(lastAnswer, TextToSpeech.QUEUE_FLUSH, null, "vt-ai-answer")
-            else appendToChat("Henüz dinlenecek bir VT AI yanıtı yok.\n\n")
+            if (speechActive || textToSpeech?.isSpeaking == true) {
+                textToSpeech?.stop()
+                speechActive = false
+                binding.btnSpeak.text = "🔊 Mesajı sesli oku"
+            } else if (lastAnswer.isNotBlank()) {
+                speechActive = true
+                binding.btnSpeak.text = "⏹ Sesli okumayı durdur"
+                val result = textToSpeech?.speak(lastAnswer, TextToSpeech.QUEUE_FLUSH, null, "vt-ai-answer")
+                if (result == TextToSpeech.ERROR) {
+                    speechActive = false
+                    binding.btnSpeak.text = "🔊 Mesajı sesli oku"
+                    appendToChat("Sesli okuma başlatılamadı.\n\n")
+                }
+            } else {
+                appendToChat("Henüz dinlenecek bir yanıt yok.\n\n")
+            }
         }
         requestInitialPermissions()
         binding.etMessage.setOnEditorActionListener { _, actionId, event ->
@@ -146,7 +162,29 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) textToSpeech?.language = Locale("tr", "TR")
+        if (status == TextToSpeech.SUCCESS) {
+            textToSpeech?.language = Locale("tr", "TR")
+            textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    runOnUiThread {
+                        speechActive = true
+                        binding.btnSpeak.text = "⏹ Sesli okumayı durdur"
+                    }
+                }
+                override fun onDone(utteranceId: String?) {
+                    runOnUiThread {
+                        speechActive = false
+                        binding.btnSpeak.text = "🔊 Mesajı sesli oku"
+                    }
+                }
+                override fun onError(utteranceId: String?) {
+                    runOnUiThread {
+                        speechActive = false
+                        binding.btnSpeak.text = "🔊 Mesajı sesli oku"
+                    }
+                }
+            })
+        }
     }
 
     private fun startVoiceInput() {
