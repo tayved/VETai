@@ -222,7 +222,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun detectImageRequest(message: String, attachments: JSONArray): String? {
         if (attachments.length() > 0) return null
         val m = message.trim().lowercase(Locale("tr", "TR"))
-        val intent = Regex("""(?:resim|görsel|fotoğraf|illüstrasyon|çizim).{0,35}(?:oluştur|üret|hazırla|çiz|yap)|(?:oluştur|üret|hazırla|çiz|yap).{0,35}(?:resim|görsel|fotoğraf|illüstrasyon|çizim)|^çiz\s+""")
+        val intent = Regex("""(?:resm\w*|görsel\w*|fotoğraf\w*|illüstrasyon|çizim).{0,35}(?:oluştur|üret|hazırla|çiz|yap)|(?:oluştur|üret|hazırla|çiz|yap).{0,35}(?:resm\w*|görsel\w*|fotoğraf\w*|illüstrasyon|çizim)|^çiz\s+""")
         if (!intent.containsMatchIn(m)) return null
         return message.trim()
     }
