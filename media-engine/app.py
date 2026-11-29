@@ -103,7 +103,7 @@ def capabilities():
         "service": "VT AI Media Engine",
         "installed_tools": {name: bool(path) for name, path in TOOLS.items()},
         "available_operations": [
-            "probe_media", "extract_audio", "convert_audio_video", "trim_media",
+            "probe_media", "extract_audio", "convert_audio_video", "trim_media", "adjust_volume",
             "resize_image", "convert_image", "rotate_image", "ocr_image",
             "convert_office_pdf", "replace_office_text",
             "extract_pdf_text", "rotate_pdf", "remove_pdf_pages", "extract_pdf_pages"
@@ -121,7 +121,7 @@ async def process_file(
 ):
     check_auth(authorization)
     allowed = {
-        "probe_media", "extract_audio", "convert_audio_video", "trim_media",
+        "probe_media", "extract_audio", "convert_audio_video", "trim_media", "adjust_volume",
         "resize_image", "convert_image", "rotate_image", "ocr_image",
         "convert_office_pdf", "replace_office_text",
         "extract_pdf_text", "rotate_pdf", "remove_pdf_pages", "extract_pdf_pages"
@@ -243,6 +243,14 @@ async def process_file(
                 raise HTTPException(415, "Desteklenmeyen Office dosyası.")
             run_command(["libreoffice", "-env:UserInstallation=file://" + str(workdir / "lo-profile"), "--headless", "--convert-to", "pdf", "--outdir", str(workdir), str(source)], timeout=240)
             output = workdir / (source.stem + ".pdf")
+
+        elif operation == "adjust_volume":
+            volume = float(opts.get("volume", 1.0))
+            if not 0.0 <= volume <= 4.0:
+                raise HTTPException(400, "Ses seviyesi 0 ile 4.0 (=%400) arasında olmalıdır.")
+            output = workdir / ("volume-adjusted" + (suffix if suffix else ".mp3"))
+            cmd = ["ffmpeg", "-y", "-i", str(source), "-filter:a", f"volume={volume}", "-c:v", "copy", str(output)]
+            run_command(cmd, timeout=600)
 
         elif operation in {"extract_audio", "convert_audio_video", "trim_media"}:
             if operation == "extract_audio":
