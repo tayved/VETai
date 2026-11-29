@@ -536,7 +536,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             else labels += "Cloudflare sunucusunda kayıtlı API bulunamadı."
             if (profiles.isNotEmpty()) {
                 labels += "— BU CİHAZDAKİ ÖZEL API PROFİLLERİ —"
-                labels += profiles.map { (if (it.enabled) "● " else "○ ") + it.name + " — " + it.model }
+                labels += profiles.map { val remaining = if (it.tokenLimit > 0L) (it.tokenLimit - it.tokensUsed).coerceAtLeast(0L) else -1L; (if (it.enabled) "● " else "○ ") + it.name + " — " + it.model + if (it.tokenLimit > 0L) "\\nKalan: ${remaining} / ${it.tokenLimit} token" else "\\nToken limiti tanımlanmadı" }
             } else labels += "Bu cihazda özel API profili yok."
 
             val serverCount = if (serverProviders.isNotEmpty()) serverProviders.size else 1
@@ -558,7 +558,12 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             "Model: ${profile.model}\n" +
             "API adresi: ${profile.endpoint}\n" +
             "Durum: $status\n" +
-            "API anahtarı: •••••••• (şifreli saklanır)"
+            "API anahtarı: •••••••• (şifreli saklanır)\\n" +
+            "Token limiti: ${if (profile.tokenLimit > 0L) profile.tokenLimit.toString() else "Tanımlanmadı"}\\n" +
+            "Harcanan token: ${profile.tokensUsed}\\n" +
+            "Kalan token: ${if (profile.tokenLimit > 0L) (profile.tokenLimit - profile.tokensUsed).coerceAtLeast(0L).toString() else "—"}\\n" +
+            "Yenilenme tarihi: ${profile.renewalDate.ifBlank { "Belirtilmedi" }}\\n" +
+            "(Kullanım ve yenilenme bilgileri manuel takip edilir; sağlayıcıdan otomatik bakiye sorgusu değildir.)"
         AlertDialog.Builder(this)
             .setTitle(profile.name)
             .setMessage(message)
@@ -600,6 +605,9 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val endpoint = field("API adresi (tam chat/completions URL)", existing?.endpoint ?: "https://api.openai.com/v1/chat/completions", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         val model = field("Model adı (ör. gpt-4o-mini)", existing?.model.orEmpty())
         val key = field(if (existing == null) "API anahtarı" else "Yeni API anahtarı (değiştirmeyeceksen boş bırak)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val tokenLimit = field("Toplam token limiti (örn. 100000)", existing?.tokenLimit?.takeIf { it > 0L }?.toString().orEmpty(), InputType.TYPE_CLASS_NUMBER)
+        val tokensUsed = field("Harcanan token (örn. 12500)", existing?.tokensUsed?.toString() ?: "0", InputType.TYPE_CLASS_NUMBER)
+        val renewalDate = field("Token yenilenme tarihi (YYYY-AA-GG)", existing?.renewalDate.orEmpty())
         val enabled = CheckBox(this).apply { text = "Bu servisi etkin kullan"; isChecked = existing?.enabled ?: true }
         form.addView(enabled)
 
@@ -622,7 +630,10 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 val old = ApiConfigStore.get(this).toMutableList()
                 val id = existing?.id ?: java.util.UUID.randomUUID().toString()
-                val updated = ApiProfile(id, n, url, m, finalKey, enabled.isChecked)
+                val limitValue = tokenLimit.text.toString().trim().toLongOrNull() ?: 0L
+                val usedValue = tokensUsed.text.toString().trim().toLongOrNull() ?: 0L
+                if (limitValue < 0L || usedValue < 0L) { appendToChat("Token değerleri negatif olamaz.\\n\\n"); return@setOnClickListener }
+                val updated = ApiProfile(id, n, url, m, finalKey, enabled.isChecked, limitValue, usedValue, renewalDate.text.toString().trim())
                 val merged = old.filterNot { it.id == id }
                     .map { it.copy(enabled = if (enabled.isChecked) false else it.enabled) }
                     .toMutableList()
