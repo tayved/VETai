@@ -49,7 +49,25 @@ object ReminderStore {
         return id
     }
 
+    fun getAll(context: Context): JSONArray =
+        JSONArray(preferences(context).getString(KEY, "[]"))
+
+    private fun cancelScheduled(context: Context, id: Int) {
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = "com.aihub.app.REMINDER_$id"
+            putExtra("id", id)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context, id, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        alarm.cancel(pending)
+        pending.cancel()
+    }
+
     fun remove(context: Context, id: Int) {
+        cancelScheduled(context, id)
         val old = JSONArray(preferences(context).getString(KEY, "[]"))
         val updated = JSONArray()
         for (i in 0 until old.length()) {
@@ -57,6 +75,17 @@ object ReminderStore {
             if (item.optInt("id") != id) updated.put(item)
         }
         preferences(context).edit().putString(KEY, updated.toString()).apply()
+    }
+
+    fun removeAll(context: Context): Int {
+        val old = getAll(context)
+        val count = old.length()
+        for (i in 0 until old.length()) {
+            val item = old.optJSONObject(i) ?: continue
+            cancelScheduled(context, item.optInt("id"))
+        }
+        preferences(context).edit().putString(KEY, "[]").apply()
+        return count
     }
 
     fun restore(context: Context) {
