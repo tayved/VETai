@@ -40,26 +40,28 @@ class FileActivity : AppCompatActivity() {
             selectedMediaUri = uri
             selectedMediaName = queryDisplayName(uri) ?: "dosya"
             binding.tvSelectedMedia.text = "Seçilen dosya: $selectedMediaName"
-            binding.btnProcessMedia.isEnabled = true
+            configureMediaOperations(selectedMediaName)
+            binding.btnProcessMedia.isEnabled = visibleMediaOperationIndices.isNotEmpty()
         }
     }
 
     private val mediaOperations = listOf(
-        "PDF: Metni çıkar",
-        "PDF: Sayfa sil",
-        "PDF: Sayfaları ayır",
-        "PDF: Sayfa döndür",
-        "Görsel: Boyutlandır",
-        "Görsel: Biçim dönüştür",
-        "Görsel: Döndür",
-        "Görsel: Metin tanıma (OCR)",
-        "Ses/Video: Kırp",
-        "Ses/Video: Ses seviyesini ayarla",
-        "Video: Sesi ayır",
-        "Ses/Video: Bilgileri göster",
-        "Ses/Video: Biçim dönüştür",
-        "Office: PDF'ye dönüştür"
+        "PDF metnini çıkar",
+        "PDF sayfalarını sil",
+        "PDF sayfalarını ayır",
+        "PDF sayfalarını döndür",
+        "Görsel boyutunu değiştir",
+        "Görsel biçimini dönüştür",
+        "Görseli döndür",
+        "Görseldeki yazıyı çıkar (OCR)",
+        "Ses / videoyu kes",
+        "Ses düzeyini ayarla",
+        "Videodan sesi çıkar",
+        "Medya bilgilerini göster",
+        "Ses / video biçimini dönüştür",
+        "Office dosyasını PDF'ye dönüştür"
     )
+    private var visibleMediaOperationIndices: List<Int> = mediaOperations.indices.toList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +73,15 @@ class FileActivity : AppCompatActivity() {
             this, android.R.layout.simple_spinner_dropdown_item, mediaOperations
         )
         binding.btnProcessMedia.isEnabled = false
+        binding.tvMediaType.text = "Dosya türü: Henüz seçilmedi"
+        binding.tvMediaHelp.text = "Dosya seçtiğinizde uygun düzenleme ve dönüştürme seçenekleri burada görünecek."
+        binding.spinnerMediaOperation.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val operationIndex = visibleMediaOperationIndices.getOrNull(position) ?: return
+                updateMediaOptionHints(operationIndex)
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
 
         binding.tabLayout.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
@@ -101,9 +112,10 @@ class FileActivity : AppCompatActivity() {
         binding.btnMediaCrop.setOnClickListener { cropPreviewImage() }
         binding.btnMediaSave.setOnClickListener { savePreviewMedia() }
         binding.btnMediaCut.setOnClickListener {
-            binding.spinnerMediaOperation.setSelection(8)
+            val cutPosition = visibleMediaOperationIndices.indexOf(8)
+            if (cutPosition >= 0) binding.spinnerMediaOperation.setSelection(cutPosition)
             binding.etMediaOption1.requestFocus()
-            binding.tvFileResult.text = "Kesme işlemi için başlangıç ve süreyi girin."
+            binding.tvFileResult.text = "Kesme işlemi için başlangıç ve süreyi saniye olarak girin."
         }
         // İç önizleme kaydırılırken dış sayfanın kaydırmasını engelle.
         binding.scrollDocumentPreview.setOnTouchListener { view, event ->
@@ -175,6 +187,75 @@ class FileActivity : AppCompatActivity() {
         }
     }
 
+
+    private fun configureMediaOperations(filename: String) {
+        val ext = filename.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val category: String
+        val help: String
+        visibleMediaOperationIndices = when (ext) {
+            "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff" -> {
+                category = "Görsel"
+                help = "Görseli boyutlandırabilir, döndürebilir, yazısını çıkarabilir veya PNG / JPG / WEBP biçimine dönüştürebilirsiniz."
+                listOf(4, 5, 6, 7)
+            }
+            "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus" -> {
+                category = "Ses"
+                help = "Sesi kesebilir, ses düzeyini ayarlayabilir veya MP3 / WAV gibi başka bir biçime dönüştürebilirsiniz."
+                listOf(8, 9, 11, 12)
+            }
+            "mp4", "mkv", "mov", "avi", "webm", "3gp", "m4v" -> {
+                category = "Video"
+                help = "Videoyu kesebilir, ses düzeyini ayarlayabilir, sesini ayırabilir veya MP4 / WEBM biçimine dönüştürebilirsiniz."
+                listOf(8, 9, 10, 11, 12)
+            }
+            "pdf" -> {
+                category = "PDF"
+                help = "PDF metnini çıkarabilir, sayfaları silebilir, ayırabilir veya döndürebilirsiniz."
+                listOf(0, 1, 2, 3)
+            }
+            "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp" -> {
+                category = "Office belgesi"
+                help = "Word, Excel ve PowerPoint belgelerini PDF biçimine dönüştürebilirsiniz. Metin değiştirme alanları da aşağıda bulunur."
+                listOf(13)
+            }
+            else -> {
+                category = "Diğer dosya"
+                help = "Bu dosya türü için kullanılabilir bir dönüştürme işlemi bulunamadı."
+                emptyList()
+            }
+        }
+        binding.tvMediaType.text = "Dosya türü: $category"
+        binding.tvMediaHelp.text = help
+        binding.spinnerMediaOperation.adapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_dropdown_item,
+            visibleMediaOperationIndices.map { mediaOperations[it] }
+        )
+        binding.btnProcessMedia.isEnabled = visibleMediaOperationIndices.isNotEmpty()
+        binding.btnProcessMedia.text = if (visibleMediaOperationIndices.isEmpty()) "Bu dosya türü desteklenmiyor" else "Uygula ve İndirilenlere Kaydet"
+        if (visibleMediaOperationIndices.isNotEmpty()) updateMediaOptionHints(visibleMediaOperationIndices.first())
+    }
+
+    private fun updateMediaOptionHints(operationIndex: Int) {
+        val firstHint: String
+        val secondHint: String
+        val needsFirst: Boolean
+        val needsSecond: Boolean
+        when (operationIndex) {
+            0 -> { firstHint = ""; secondHint = ""; needsFirst = false; needsSecond = false }
+            1, 2 -> { firstHint = "Sayfa numaraları (ör. 1,3)"; secondHint = ""; needsFirst = true; needsSecond = false }
+            3 -> { firstHint = "Döndürme açısı: 90, 180 veya 270"; secondHint = "Sayfa numaraları (boş = tüm sayfalar)"; needsFirst = true; needsSecond = true }
+            4 -> { firstHint = "Genişlik (piksel)"; secondHint = "Yükseklik (piksel)"; needsFirst = true; needsSecond = true }
+            5, 12 -> { firstHint = if (operationIndex == 5) "Hedef biçim: PNG, JPG veya WEBP" else "Hedef biçim: MP3, WAV, MP4 veya WEBM"; secondHint = ""; needsFirst = true; needsSecond = false }
+            6 -> { firstHint = "Döndürme açısı: 90, 180 veya 270"; secondHint = ""; needsFirst = true; needsSecond = false }
+            8 -> { firstHint = "Başlangıç zamanı (saniye)"; secondHint = "Kesilecek süre (saniye)"; needsFirst = true; needsSecond = true }
+            9 -> { firstHint = "Ses çarpanı (0–4; 1 = değişiklik yok)"; secondHint = ""; needsFirst = true; needsSecond = false }
+            else -> { firstHint = ""; secondHint = ""; needsFirst = false; needsSecond = false }
+        }
+        binding.tilMediaOption1.visibility = if (needsFirst) View.VISIBLE else View.GONE
+        binding.tilMediaOption2.visibility = if (needsSecond) View.VISIBLE else View.GONE
+        binding.tilMediaOption1.hint = firstHint
+        binding.tilMediaOption2.hint = secondHint
+    }
 
     private fun createPdfDocument() {
         val filename = binding.etPdfFilename.text.toString().trim().ifEmpty { "belge" }
@@ -521,7 +602,11 @@ class FileActivity : AppCompatActivity() {
             binding.tvFileResult.text = "Önce bir dosya seçin."
             return
         }
-        val index = binding.spinnerMediaOperation.selectedItemPosition
+        val index = visibleMediaOperationIndices.getOrNull(binding.spinnerMediaOperation.selectedItemPosition) ?: -1
+        if (index < 0) {
+            binding.tvFileResult.text = "Bu dosya türü için uygun işlem bulunamadı."
+            return
+        }
         val options = JSONObject()
         val first = binding.etMediaOption1.text.toString().trim()
         val second = binding.etMediaOption2.text.toString().trim()
