@@ -1022,12 +1022,13 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun extractWebQuery(message: String): String? {
-        val patterns = listOf(
-            Regex("(?i)^\\s*internette\\s+ara\\s*[:：-]?\\s*(.+)$"),
-            Regex("(?i)^\\s*web(?:'de|de)?\\s+ara\\s*[:：-]?\\s*(.+)$"),
-            Regex("(?i)^\\s*google(?:'da|da)?\\s+ara\\s*[:：-]?\\s*(.+)$")
-        )
-        return patterns.firstNotNullOfOrNull { it.find(message)?.groupValues?.getOrNull(1)?.trim() }?.takeIf { it.isNotBlank() }
+        // Türkçe büyük İ / küçük ı harflerini önce Türkçe kurallarıyla normalize et.
+        val normalized = message.trim().lowercase(Locale("tr", "TR"))
+        val prefixes = listOf("internette ara", "web'de ara", "webde ara", "google'da ara", "googleda ara")
+        val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return null
+        val remainder = normalized.substring(prefix.length).trimStart()
+        val query = remainder.removePrefix(":").removePrefix("：").removePrefix("-").trim()
+        return query.takeIf { it.isNotBlank() }
     }
 
     private fun copyChat() {
