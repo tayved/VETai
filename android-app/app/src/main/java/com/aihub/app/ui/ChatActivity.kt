@@ -38,6 +38,7 @@ import android.text.InputType
 import androidx.appcompat.app.AlertDialog
 import com.aihub.app.ApiConfigStore
 import com.aihub.app.ApiProfile
+import com.aihub.app.TokenBudget
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
