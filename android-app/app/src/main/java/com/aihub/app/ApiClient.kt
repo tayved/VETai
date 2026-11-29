@@ -110,6 +110,12 @@ object ApiClient {
         }
     }
 
+    suspend fun buildProject(sourceUrl: String, target: String, projectPath: String = "", entryFile: String = ""): JSONObject =
+        post("/build/dispatch", JSONObject().apply {
+            put("sourceUrl", sourceUrl); put("target", target)
+            if (projectPath.isNotBlank()) put("projectPath", projectPath)
+            if (entryFile.isNotBlank()) put("entryFile", entryFile)
+        })
     suspend fun chat(message: String, provider: String = "gemini", apiProfiles: JSONArray = JSONArray(), attachments: JSONArray = JSONArray()): JSONObject =
         post("/chat", JSONObject().apply { put("message", message); put("provider", provider); put("apiProfiles", apiProfiles); put("attachments", attachments) })
     suspend fun chat(messages: JSONArray): String {
