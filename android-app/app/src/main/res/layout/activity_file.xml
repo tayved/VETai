@@ -245,17 +245,26 @@
                 android:layout_height="wrap_content"
                 android:text="Dosya İçeriğini Görüntüle" />
 
-            <TextView
-                android:id="@+id/tvDocumentPreview"
+            <ScrollView
+                android:id="@+id/scrollDocumentPreview"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="100dp"
-                android:maxHeight="280dp"
-                android:padding="12dp"
+                android:layout_height="280dp"
+                android:fillViewport="false"
+                android:scrollbars="vertical"
+                android:fadeScrollbars="false"
                 android:background="#F1F4F8"
-                android:text="Dosya içeriği burada görüntülenecek."
-                android:textIsSelectable="true"
-                android:textSize="13sp" />
+                android:overScrollMode="ifContentScrolls">
+
+                <TextView
+                    android:id="@+id/tvDocumentPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="100dp"
+                    android:padding="12dp"
+                    android:text="Dosya içeriği burada görüntülenecek."
+                    android:textIsSelectable="true"
+                    android:textSize="13sp" />
+            </ScrollView>
 
             <com.google.android.material.textfield.TextInputLayout
                 android:layout_width="match_parent"
