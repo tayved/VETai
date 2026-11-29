@@ -423,15 +423,52 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
   }
   if (ext === "pptx" && zip) {
     const pptxPlan = plan as any;
-    const slideFiles = Object.keys(zip.files).filter(k => /^ppt\\/slides\\/slide\\d+\\.xml$/.test(k))
-      .sort((a,b) => Number(a.match(/slide(\\d+)/)?.[1] || 0) - Number(b.match(/slide(\\d+)/)?.[1] || 0));
+    const slideFiles = Object.keys(zip.files).filter(k => /^ppt\/slides\/slide\d+\.xml$/.test(k))
+      .sort((a,b) => Number(a.match(/slide(\d+)/)?.[1] || 0) - Number(b.match(/slide(\d+)/)?.[1] || 0));
+    if (!slideFiles.length) throw new Error("PowerPoint sunumunda düzenlenebilir slayt bulunamadı.");
     let applied = 0;
     const replacements = Array.isArray(plan.changes) ? plan.changes.slice(0,100) : [];
     const removals = Array.isArray(pptxPlan.removeText) ? pptxPlan.removeText.filter((v: unknown) => typeof v === "string" && v.trim()).slice(0,50) : [];
     for (const slideFile of slideFiles) {
       let xml = await zip.file(slideFile)!.async("text");
       for (const target of removals) {
-        const escapedTarget = target.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  const changes = Array.isArray(plan.changes) ? plan.changes.slice(0, 100) : [];");
+        xml = xml.replace(/<a:p(?:\s[^>]*)?>[\s\S]*?<\/a:p>/g, paragraph => {
+          const paragraphText = [...paragraph.matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g)].map(m => xmlDecode(m[1])).join("");
+          if (paragraphText.trim() === target.trim()) { applied++; return ""; }
+          return paragraph;
+        });
+      }
+      for (const change of replacements) {
+        if (!change?.find || typeof change.replace !== "string") continue;
+        const encodedFind = xmlEncode(change.find);
+        if (xml.includes(encodedFind)) {
+          xml = xml.replace(encodedFind, xmlEncode(change.replace));
+          applied++;
+        }
+      }
+      zip.file(slideFile, xml);
+    }
+    const additions = Array.isArray(pptxPlan.appendText) ? pptxPlan.appendText.filter((v: unknown) => typeof v === "string" && v.trim()).slice(0,20) : [];
+    if (additions.length) {
+      const slideFile = slideFiles[slideFiles.length - 1];
+      let xml = await zip.file(slideFile)!.async("text");
+      const ids = [...xml.matchAll(/<p:cNvPr\s+id="(\d+)"/g)].map(m => Number(m[1])).filter(Number.isFinite);
+      let nextId = Math.max(1, ...ids) + 1;
+      const boxes = additions.map((value: string) => {
+        const id = nextId++;
+        return '<p:sp><p:nvSpPr><p:cNvPr id="' + id + '" name="VT AI Metin ' + id + '"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="5200000"/><a:ext cx="7315200" cy="900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="ctr"/><a:lstStyle/><a:p><a:r><a:rPr lang="tr-TR" sz="1800"/><a:t>' + xmlEncode(value) + '</a:t></a:r><a:endParaRPr lang="tr-TR"/></a:p></p:txBody></p:sp>';
+      }).join("");
+      if (!xml.includes("</p:spTree>")) throw new Error("Son slayta metin kutusu eklenemedi; slayt yapısı tanınmadı.");
+      xml = xml.replace("</p:spTree>", boxes + "</p:spTree>");
+      zip.file(slideFile, xml);
+      applied += additions.length;
+    }
+    if (!applied) throw new Error("PowerPoint sunumunda uygulanabilir bir metin değişikliği bulunamadı; orijinal dosya korundu.");
+    const out = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+    if (!out.byteLength) throw new Error("PowerPoint oluşturma motoru boş dosya verisi üretti.");
+    return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", data: bytesToBase64(out), summary: plan.summary || "İstenen metin değişiklikleri PowerPoint sunumuna uygulandı." };
+  }
+  const changes = Array.isArray(plan.changes) ? plan.changes.slice(0, 100) : [];");
         const paragraphRe = new RegExp("<a:p(?:\\\\s[^>]*)?>[\\\\s\\\\S]*?<\\\\/a:p>", "g");
         xml = xml.replace(paragraphRe, paragraph => {
           const paragraphText = [...paragraph.matchAll(/<a:t(?:\\s[^>]*)?>([\\s\\S]*?)<\\/a:t>/g)].map(m => xmlDecode(m[1])).join("");
