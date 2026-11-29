@@ -216,14 +216,40 @@ type EditChange = { find: string; replace: string };
 type PdfEditPlan = {
   summary?: string;
   removePages?: number[];
+  extractPages?: number[];
+  reorderPages?: number[];
   rotatePages?: { page: number; degrees: number }[];
   addBlankPages?: { width?: number; height?: number }[];
   addText?: { page: number; text: string; x?: number; y?: number; size?: number }[];
+  metadata?: { title?: string; author?: string; subject?: string; keywords?: string[]; creator?: string };
 };
+function validPageList(values: number[] | undefined, pageCount: number, label: string): number[] {
+  if (!Array.isArray(values) || values.length === 0) throw new Error(label + " için sayfa numarası belirtilmedi.");
+  const pages = values.map(Number);
+  if (pages.some(p => !Number.isInteger(p) || p < 1 || p > pageCount))
+    throw new Error(label + " sayfa numaraları 1 ile " + pageCount + " arasında olmalıdır.");
+  return pages;
+}
 async function editPdf(source: OriginalAttachment, instruction: string, plan: PdfEditPlan): Promise<{ filename: string; mimeType: string; data: string; summary: string }> {
-  const pdf = await PDFDocument.load(source.bytes, { ignoreEncryption: false });
-  const initialCount = pdf.getPageCount();
+  const original = await PDFDocument.load(source.bytes, { ignoreEncryption: false });
+  const initialCount = original.getPageCount();
+  if (initialCount < 1) throw new Error("PDF dosyasında sayfa bulunamadı.");
+  let pdf = original;
   let changed = false;
+  if (plan.extractPages?.length) {
+    const selected = validPageList(plan.extractPages, initialCount, "Sayfa ayırma");
+    const extracted = await PDFDocument.create();
+    const copied = await extracted.copyPages(original, selected.map(p => p - 1));
+    copied.forEach(page => extracted.addPage(page));
+    pdf = extracted; changed = true;
+  } else if (plan.reorderPages?.length) {
+    const requested = validPageList(plan.reorderPages, initialCount, "Sayfa sıralama");
+    const ordered = [...requested, ...Array.from({length: initialCount}, (_,i)=>i+1).filter(p=>!requested.includes(p))];
+    const reordered = await PDFDocument.create();
+    const copied = await reordered.copyPages(original, ordered.map(p=>p-1));
+    copied.forEach(page=>reordered.addPage(page));
+    pdf = reordered; changed = true;
+  }
   for (const pageNo of [...new Set(plan.removePages || [])].sort((a,b)=>b-a)) {
     if (!Number.isInteger(pageNo) || pageNo < 1 || pageNo > pdf.getPageCount()) continue;
     pdf.removePage(pageNo - 1); changed = true;
@@ -231,13 +257,14 @@ async function editPdf(source: OriginalAttachment, instruction: string, plan: Pd
   for (const item of plan.rotatePages || []) {
     const page = pdf.getPages()[item.page - 1];
     if (!page || !Number.isFinite(item.degrees)) continue;
-    const current = page.getRotation().angle;
-    page.setRotation(degrees((current + item.degrees) % 360)); changed = true;
+    const turn = ((Math.round(item.degrees / 90) * 90) % 360 + 360) % 360;
+    if (turn === 0) continue;
+    page.setRotation(degrees((page.getRotation().angle + turn) % 360)); changed = true;
   }
   for (const item of plan.addBlankPages || []) {
     const width = Math.max(100, Math.min(3000, Number(item.width) || 595));
     const height = Math.max(100, Math.min(3000, Number(item.height) || 842));
-    pdf.addPage([width,height]); changed = true;
+    pdf.addPage([width, height]); changed = true;
   }
   if (plan.addText?.length) {
     const font = await pdf.embedFont(StandardFonts.Helvetica);
@@ -245,14 +272,26 @@ async function editPdf(source: OriginalAttachment, instruction: string, plan: Pd
       const page = pdf.getPages()[item.page - 1];
       if (!page || !item.text) continue;
       const size = Math.max(6, Math.min(72, Number(item.size) || 12));
-      page.drawText(String(item.text).slice(0,2000), { x: Math.max(0, Number(item.x) || 40), y: Math.max(0, Number(item.y) || 40), size, font });
+      const safeText = String(item.text).slice(0, 2000).replace(/[^\x20-\x7E]/g, "?");
+      page.drawText(safeText, { x: Math.max(0, Number(item.x) || 40), y: Math.max(0, Number(item.y) || 40), size, font });
       changed = true;
     }
   }
-  if (!changed) throw new Error("PDF için uygulanabilir bir sayfa işlemi belirlenemedi. Sayfa silme, döndürme, boş sayfa ekleme veya sayfaya metin ekleme komutlarını açıkça belirtin. Mevcut PDF metnini yerinde değiştirme bu sürümde desteklenmiyor.");
+  if (plan.metadata) {
+    if (plan.metadata.title !== undefined) pdf.setTitle(String(plan.metadata.title).slice(0,500));
+    if (plan.metadata.author !== undefined) pdf.setAuthor(String(plan.metadata.author).slice(0,500));
+    if (plan.metadata.subject !== undefined) pdf.setSubject(String(plan.metadata.subject).slice(0,1000));
+    if (plan.metadata.creator !== undefined) pdf.setCreator(String(plan.metadata.creator).slice(0,500));
+    if (plan.metadata.keywords) pdf.setKeywords(plan.metadata.keywords.map(x=>String(x).slice(0,100)).slice(0,30));
+    changed = true;
+  }
+  if (!changed) throw new Error("PDF için uygulanabilir bir işlem belirlenemedi. Sayfa silme/ayırma/sıralama/döndürme, boş sayfa ekleme, metin ekleme veya belge bilgilerini değiştirme komutlarını belirtin.");
   if (pdf.getPageCount() === 0) throw new Error("PDF en az bir sayfa içermelidir.");
-  const out = await pdf.save();
-  return { filename: source.name, mimeType: "application/pdf", data: bytesToBase64(out), summary: plan.summary || `PDF üzerinde sayfa işlemi uygulandı. Başlangıç sayfa sayısı: ${initialCount}, sonuç: ${pdf.getPageCount()}.` };
+  const out = await pdf.save({ useObjectStreams: true });
+  if (!out.byteLength) throw new Error("PDF oluşturuldu ancak çıktı verisi boş.");
+  const filename = source.name.toLowerCase().endsWith(".pdf") ? source.name : source.name + ".pdf";
+  const summary = plan.summary || "PDF işlemi tamamlandı. Başlangıç sayfa sayısı: " + initialCount + ", sonuç: " + pdf.getPageCount() + ".";
+  return { filename, mimeType: "application/pdf", data: bytesToBase64(out), summary };
 }
 function xmlDecode(value: string): string {
   return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
@@ -263,7 +302,7 @@ function xmlEncode(value: string): string {
 async function createEditedAttachment(env: Env, provider: Provider, instruction: string, source: OriginalAttachment): Promise<{ filename: string; mimeType: string; data: string; summary: string }> {
   const ext = source.ext;
   if (ext === "pdf") {
-    const pdfPrompt = `Kullanıcı PDF dosyasında işlem istiyor. Yalnızca açıkça istenen işlemleri JSON olarak döndür: {"removePages":[1],"rotatePages":[{"page":2,"degrees":90}],"addBlankPages":[{"width":595,"height":842}],"addText":[{"page":1,"text":"Not","x":40,"y":40,"size":12}],"summary":"..."}. Sayfa numaraları 1'den başlar. Kullanılmayan alanları çıkar. Metni PDF'den silme/değiştirme, sayfa birleştirme veya bölme isteği varsa bunları desteklenmiyor olarak belirt ve ilgili işlem dizilerini boş bırak. Kullanıcı talimatı: ${instruction}`;
+    const pdfPrompt = \`PDF dosyası için uygulanabilir düzenleme planı üret. Yalnızca JSON döndür. Desteklenen alanlar: {"removePages":[2],"extractPages":[1,3],"reorderPages":[3,1,2],"rotatePages":[{"page":2,"degrees":90}],"addBlankPages":[{"width":595,"height":842}],"addText":[{"page":1,"text":"Note","x":40,"y":40,"size":12}],"metadata":{"title":"Başlık","author":"Yazar","subject":"Konu","keywords":["a","b"],"creator":"VT AI"},"summary":"..."}. Sayfa numaraları 1’den başlar. extractPages yalnızca belirtilen sayfaları yeni PDF’ye alır. reorderPages belirtilen sayfaları önce verilen sıraya dizer, listede olmayan sayfaları sona ekler. removePages seçili PDF’deki sayfaları siler. Döndürme 90, 180 veya 270 derece olmalıdır. addText için ASCII karakter kullan; Türkçe karakterler bu sürümde desteklenmez. Sadece kullanıcının açıkça istediği işlemleri uygula; belirsizse ilgili alanı ekleme. Mevcut PDF metnini değiştirme, OCR, sayfa birleştirme ve PDF içeriğini yeniden yazma bu sürümde desteklenmiyor; bunları yapıldı diye bildirme. Kullanıcı talimatı: \${instruction}\`;
     const rawPlan = await callProvider(env, provider, pdfPrompt);
     const cleanPlan = rawPlan.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "").trim();
     const plan = JSON.parse(cleanPlan) as PdfEditPlan;
@@ -530,7 +569,7 @@ export default {
       const parsedFiles = await extractAttachments(Array.isArray(body.attachments) ? body.attachments : []);
       message += parsedFiles.text;
       const media = parsedFiles.media;
-      const wantsEdit = /(?:\bdüzenl(?:e|i)\w*|\bdüzelt\w*|\bdeğiştir\w*|\bgüncelle\w*|\btemizle\w*|\bsil\w*|\bekle\w*|\bbiçimlendir\w*|\bformatla\w*|\byeniden yaz\b|\bkes\b|\bkırp\w*|\bbirleştir\w*|\bböl\w*|\bdöndür\w*|\bçevir\w*|\bboyutlandır\w*|\bsıkıştır\w*|\barka plan\b|\bgürültü\b|\bses düzeyi\b|\baltyazı\b|\bfiltre\w*|\brenk\w*|\bsayfa ekle\b|\bsayfa çıkar\b|\bdocx olarak\b|\bword formatında\b|\bdosya olarak (?:ver|gönder|oluştur)\b)/i.test(body.message || "");
+      const wantsEdit = /(?:\bdüzenl(?:e|i)\w*|\bdüzelt\w*|\bdeğiştir\w*|\bgüncelle\w*|\btemizle\w*|\bsil\w*|\bekle\w*|\bbiçimlendir\w*|\bformatla\w*|\byeniden yaz\b|\bkes\b|\bkırp\w*|\bbirleştir\w*|\bböl\w*|\bdöndür\w*|\bçevir\w*|\bboyutlandır\w*|\bsıkıştır\w*|\barka plan\b|\bgürültü\b|\bses düzeyi\b|\baltyazı\b|\bfiltre\w*|\brenk\w*|\bsayfa ekle\b|\bsayfa çıkar\b|\bsayfa ayır\b|\bsayfaları ayır\b|\bsayfaları sırala\b|\bsayfa sıralamasını değiştir\b|\bpdf bilgilerini\b|\bpdf meta verilerini\b|\bdocx olarak\b|\bword formatında\b|\bdosya olarak (?:ver|gönder|oluştur)\b)/i.test(body.message || "");
       if (wantsEdit && parsedFiles.originals.length === 1) {
         const source = parsedFiles.originals[0];
         // Dosya içeriğindeki yıllar/kelimeler otomatik sohbet yönlendirmesini etkilemesin.
