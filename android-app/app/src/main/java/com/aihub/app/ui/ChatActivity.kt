@@ -707,9 +707,53 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val isImage = mime.startsWith("image/") || name.matches(Regex(".*\\.(png|jpe?g|webp|bmp|tiff?)$"))
         val isAudioVideo = mime.startsWith("audio/") || mime.startsWith("video/") ||
             name.matches(Regex(".*\\.(mp3|wav|m4a|aac|ogg|flac|mp4|mov|webm|avi|mkv|mpeg|mpg)$"))
-        if (!isImage && !isAudioVideo) return null
+        val isPdf = mime == "application/pdf" || name.endsWith(".pdf")
+        val isOffice = name.matches(Regex(".*\\.(docx|xlsx|pptx)$"))
+        if (!isImage && !isAudioVideo && !isPdf && !isOffice) return null
         val m = message.lowercase(Locale("tr", "TR"))
         val options = JSONObject()
+
+        if (isPdf) {
+            val pageText = Regex("""sayfa(?:ları|ları|larını|lar|sı|yı)?\\s*[:#]?\\s*([0-9][0-9,\\sve-]*)""")
+                .find(m)?.groupValues?.getOrNull(1).orEmpty()
+            val pages = Regex("""\\d+""").findAll(pageText).mapNotNull { it.value.toIntOrNull() }
+                .filter { it > 0 }.distinct().toList()
+            when {
+                listOf("metnini çıkar", "metni çıkar", "metnini oku", "içeriğini oku", "pdf'yi oku", "pdf yi oku").any { m.contains(it) } ->
+                    return "extract_pdf_text" to options
+                m.contains("döndür") || m.contains("çevir") -> {
+                    val angle = Regex("""(90|180|270)""").find(m)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 90
+                    options.put("degrees", angle)
+                    if (pages.isNotEmpty()) options.put("pages", JSONArray(pages))
+                    return "rotate_pdf" to options
+                }
+                m.contains("sayfa") && (m.contains("sil") || m.contains("kaldır")) -> {
+                    if (pages.isEmpty()) return null
+                    options.put("pages", JSONArray(pages))
+                    return "remove_pdf_pages" to options
+                }
+                m.contains("sayfa") && (m.contains("ayır") || m.contains("çıkar") || m.contains("ayıkla")) -> {
+                    if (pages.isEmpty()) return null
+                    options.put("pages", JSONArray(pages))
+                    return "extract_pdf_pages" to options
+                }
+            }
+            return null
+        }
+
+        if (isOffice) {
+            if (listOf("pdf yap", "pdf'ye dönüştür", "pdf ye dönüştür", "pdf olarak kaydet").any { m.contains(it) }) {
+                return "convert_office_pdf" to options
+            }
+            val replacement = Regex("""["“](.+?)["”]\\s*(?:metnini\\s*)?["“](.*?)["”]\\s*ile\\s*değiştir""")
+                .find(message)
+            if (replacement != null) {
+                options.put("find", replacement.groupValues[1])
+                options.put("replace", replacement.groupValues[2])
+                return "replace_office_text" to options
+            }
+            return null
+        }
         if (isImage) {
             if (listOf("boyutlandır", "boyutunu değiştir", "küçült", "yeniden boyutlandır").any { m.contains(it) }) {
                 val dims = Regex("(\\d{2,5})\\s*[x×]\\s*(\\d{2,5})").find(m)
