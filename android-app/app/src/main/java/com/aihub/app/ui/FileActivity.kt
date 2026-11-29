@@ -1,7 +1,17 @@
 package com.aihub.app.ui
 
+import android.content.ContentValues
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.util.Base64
+import android.view.View
+import android.widget.ArrayAdapter
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.aihub.app.ApiClient
@@ -9,35 +19,79 @@ import com.aihub.app.databinding.ActivityFileBinding
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
 
 class FileActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityFileBinding
+    private var selectedMediaUri: Uri? = null
+    private var selectedMediaName: String = "dosya"
+
+    private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedMediaUri = uri
+            selectedMediaName = queryDisplayName(uri) ?: "dosya"
+            binding.tvSelectedMedia.text = "Seçilen dosya: $selectedMediaName"
+            binding.btnProcessMedia.isEnabled = true
+        }
+    }
+
+    private val mediaOperations = listOf(
+        "PDF: Metni çıkar",
+        "PDF: Sayfa sil",
+        "PDF: Sayfaları ayır",
+        "PDF: Sayfa döndür",
+        "Görsel: Boyutlandır",
+        "Görsel: Biçim dönüştür",
+        "Görsel: Döndür",
+        "Görsel: Metin tanıma (OCR)",
+        "Ses/Video: Kırp",
+        "Ses/Video: Ses seviyesini ayarla",
+        "Video: Sesi ayır",
+        "Ses/Video: Bilgileri göster",
+        "Ses/Video: Biçim dönüştür",
+        "Office: PDF'ye dönüştür"
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityFileBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        title = "Dosya Oluştur"
+        title = "Dosya Oluştur ve Düzenle"
+
+        binding.spinnerMediaOperation.adapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_dropdown_item, mediaOperations
+        )
+        binding.btnProcessMedia.isEnabled = false
 
         binding.tabLayout.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
-                when (tab.position) {
-                    0 -> { binding.layoutExcel.visibility = android.view.View.VISIBLE; binding.layoutWord.visibility = android.view.View.GONE; binding.layoutAi.visibility = android.view.View.GONE }
-                    1 -> { binding.layoutExcel.visibility = android.view.View.GONE; binding.layoutWord.visibility = android.view.View.VISIBLE; binding.layoutAi.visibility = android.view.View.GONE }
-                    2 -> { binding.layoutExcel.visibility = android.view.View.GONE; binding.layoutWord.visibility = android.view.View.GONE; binding.layoutAi.visibility = android.view.View.VISIBLE }
-                }
+                binding.layoutExcel.visibility = if (tab.position == 0) View.VISIBLE else View.GONE
+                binding.layoutWord.visibility = if (tab.position == 1) View.VISIBLE else View.GONE
+                binding.layoutAi.visibility = if (tab.position == 2) View.VISIBLE else View.GONE
+                binding.layoutMedia.visibility = if (tab.position == 3) View.VISIBLE else View.GONE
             }
             override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
             override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
         })
 
+        binding.btnChooseMedia.setOnClickListener {
+            mediaPicker.launch(arrayOf(
+                "application/pdf", "image/*", "audio/*", "video/*",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            ))
+        }
+        binding.btnProcessMedia.setOnClickListener { processSelectedMedia() }
+
         binding.btnCreateExcel.setOnClickListener {
             val filename = binding.etExcelFilename.text.toString().trim().ifEmpty { "rapor" }
             val csvData = binding.etExcelData.text.toString().trim()
             if (csvData.isEmpty()) { binding.tvFileResult.text = "Lütfen veri girin"; return@setOnClickListener }
-
-            binding.progressBarFile.visibility = android.view.View.VISIBLE
+            binding.progressBarFile.visibility = View.VISIBLE
             lifecycleScope.launch {
                 try {
                     val rows = csvData.split("\n").map { it.split(",").map { c -> c.trim() } }
@@ -46,12 +100,12 @@ class FileActivity : AppCompatActivity() {
                     val sheets = JSONArray().put(JSONObject().put("name", "Sayfa1").put("data", dataArray))
                     val key = ApiClient.createExcel(filename, sheets)
                     binding.tvFileResult.text = "✅ Excel oluşturuldu\nAnahtar: $key"
-                    binding.btnDownloadFile.visibility = android.view.View.VISIBLE
+                    binding.btnDownloadFile.visibility = View.VISIBLE
                     binding.btnDownloadFile.setOnClickListener {
-                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ApiClient.getFileUrl(key))))
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ApiClient.getFileUrl(key))))
                     }
                 } catch (e: Exception) { binding.tvFileResult.text = "❌ Hata: ${e.message}" }
-                finally { binding.progressBarFile.visibility = android.view.View.GONE }
+                finally { binding.progressBarFile.visibility = View.GONE }
             }
         }
 
@@ -60,19 +114,17 @@ class FileActivity : AppCompatActivity() {
             val title = binding.etWordTitle.text.toString().trim().ifEmpty { "Başlık" }
             val content = binding.etWordContent.text.toString().trim()
             if (content.isEmpty()) { binding.tvFileResult.text = "Lütfen içerik girin"; return@setOnClickListener }
-
-            binding.progressBarFile.visibility = android.view.View.VISIBLE
+            binding.progressBarFile.visibility = View.VISIBLE
             lifecycleScope.launch {
                 try {
-                    val paragraphs = content.split("\n")
-                    val key = ApiClient.createWord(filename, title, paragraphs)
+                    val key = ApiClient.createWord(filename, title, content.split("\n"))
                     binding.tvFileResult.text = "✅ Word oluşturuldu\nAnahtar: $key"
-                    binding.btnDownloadFile.visibility = android.view.View.VISIBLE
+                    binding.btnDownloadFile.visibility = View.VISIBLE
                     binding.btnDownloadFile.setOnClickListener {
-                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ApiClient.getFileUrl(key))))
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ApiClient.getFileUrl(key))))
                     }
                 } catch (e: Exception) { binding.tvFileResult.text = "❌ Hata: ${e.message}" }
-                finally { binding.progressBarFile.visibility = android.view.View.GONE }
+                finally { binding.progressBarFile.visibility = View.GONE }
             }
         }
 
@@ -80,23 +132,145 @@ class FileActivity : AppCompatActivity() {
             val filename = binding.etAiFilename.text.toString().trim().ifEmpty { "ai-dosya" }
             val topic = binding.etAiTopic.text.toString().trim()
             if (topic.isEmpty()) { binding.tvFileResult.text = "Lütfen konu girin"; return@setOnClickListener }
-
             val fileType = when (binding.spinnerFileType.selectedItem.toString()) {
                 "Excel" -> "excel"; "Word" -> "word"; "CSV" -> "csv"; else -> "html"
             }
-
-            binding.progressBarFile.visibility = android.view.View.VISIBLE
+            binding.progressBarFile.visibility = View.VISIBLE
             lifecycleScope.launch {
                 try {
                     val key = ApiClient.aiGenerateFile(filename, topic, fileType)
                     binding.tvFileResult.text = "✅ AI dosyası oluşturuldu\nAnahtar: $key"
-                    binding.btnDownloadFile.visibility = android.view.View.VISIBLE
+                    binding.btnDownloadFile.visibility = View.VISIBLE
                     binding.btnDownloadFile.setOnClickListener {
-                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ApiClient.getFileUrl(key))))
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ApiClient.getFileUrl(key))))
                     }
                 } catch (e: Exception) { binding.tvFileResult.text = "❌ Hata: ${e.message}" }
-                finally { binding.progressBarFile.visibility = android.view.View.GONE }
+                finally { binding.progressBarFile.visibility = View.GONE }
             }
+        }
+    }
+
+    private fun processSelectedMedia() {
+        val uri = selectedMediaUri ?: run {
+            binding.tvFileResult.text = "Önce bir dosya seçin."
+            return
+        }
+        val index = binding.spinnerMediaOperation.selectedItemPosition
+        val options = JSONObject()
+        val first = binding.etMediaOption1.text.toString().trim()
+        val second = binding.etMediaOption2.text.toString().trim()
+        val operation = when (index) {
+            0 -> "extract_pdf_text"
+            1, 2 -> {
+                val pages = parsePages(first)
+                if (pages.isEmpty()) { binding.tvFileResult.text = "Sayfa numaralarını virgülle ayırarak girin. Örnek: 1,3"; return }
+                options.put("pages", JSONArray(pages))
+                if (index == 1) "remove_pdf_pages" else "extract_pdf_pages"
+            }
+            3 -> {
+                val degrees = first.toIntOrNull()?.takeIf { it in listOf(90, 180, 270) } ?: 90
+                options.put("degrees", degrees)
+                if (second.isNotBlank()) options.put("pages", JSONArray(parsePages(second)))
+                "rotate_pdf"
+            }
+            4 -> {
+                val width = first.toIntOrNull()?.takeIf { it in 1..10000 } ?: 1200
+                val height = second.toIntOrNull()?.takeIf { it in 1..10000 } ?: 1200
+                options.put("width", width); options.put("height", height)
+                "resize_image"
+            }
+            5 -> {
+                val format = first.uppercase(Locale.ROOT).ifBlank { "PNG" }
+                if (format !in listOf("PNG", "JPG", "WEBP")) { binding.tvFileResult.text = "Biçim PNG, JPG veya WEBP olmalı."; return }
+                options.put("format", format); "convert_image"
+            }
+            6 -> {
+                val degrees = first.toIntOrNull()?.takeIf { it in listOf(90, 180, 270) } ?: 90
+                options.put("degrees", degrees); "rotate_image"
+            }
+            7 -> "ocr_image"
+            8 -> {
+                val start = first.replace(',', '.').toDoubleOrNull()
+                val duration = second.replace(',', '.').toDoubleOrNull()
+                if (start == null || duration == null || start < 0 || duration <= 0) {
+                    binding.tvFileResult.text = "Başlangıç ve süreyi saniye olarak girin. Örnek: 5 ve 12"; return
+                }
+                options.put("start", start); options.put("duration", duration); "trim_media"
+            }
+            9 -> {
+                val volume = first.replace(',', '.').toDoubleOrNull()
+                if (volume == null || volume !in 0.0..4.0) { binding.tvFileResult.text = "Ses çarpanı 0 ile 4 arasında olmalı. Örnek: 1.5"; return }
+                options.put("volume", volume); "adjust_volume"
+            }
+            10 -> "extract_audio"
+            11 -> "probe_media"
+            12 -> {
+                val format = first.lowercase(Locale.ROOT)
+                if (format !in listOf("mp3", "wav", "mp4", "webm")) { binding.tvFileResult.text = "Biçim mp3, wav, mp4 veya webm olmalı."; return }
+                options.put("format", format); "convert_audio_video"
+            }
+            else -> "convert_office_pdf"
+        }
+
+        binding.progressBarFile.visibility = View.VISIBLE
+        binding.btnProcessMedia.isEnabled = false
+        binding.tvFileResult.text = "Dosya işleniyor…"
+        lifecycleScope.launch {
+            try {
+                val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Dosya okunamadı.")
+                if (bytes.isEmpty()) throw IllegalStateException("Seçilen dosya boş.")
+                if (bytes.size > 15 * 1024 * 1024) throw IllegalStateException("Dosya boyutu 15 MB sınırını aşıyor.")
+                val result = ApiClient.processMediaAttachment(
+                    selectedMediaName, mime, Base64.encodeToString(bytes, Base64.NO_WRAP), operation, options
+                )
+                val files = result.optJSONArray("files")
+                if (files != null && files.length() > 0) {
+                    val file = files.optJSONObject(0) ?: throw IllegalStateException("İşlenmiş dosya bilgisi alınamadı.")
+                    val outputName = file.optString("filename", "VT-AI-duzenlenmis-dosya")
+                    val outputMime = file.optString("mimeType", "application/octet-stream")
+                    val outputBytes = Base64.decode(file.optString("data"), Base64.DEFAULT)
+                    saveToDownloads(outputName, outputMime, outputBytes)
+                    binding.tvFileResult.text = "✅ İşlem tamamlandı. Dosya İndirilenler klasörüne kaydedildi: $outputName"
+                } else {
+                    binding.tvFileResult.text = "✅ " + result.optString("answer", "İşlem tamamlandı.")
+                }
+            } catch (e: Exception) {
+                binding.tvFileResult.text = "❌ İşlem başarısız: ${e.localizedMessage ?: "Bilinmeyen hata"}"
+            } finally {
+                binding.progressBarFile.visibility = View.GONE
+                binding.btnProcessMedia.isEnabled = true
+            }
+        }
+    }
+
+    private fun parsePages(value: String): List<Int> =
+        Regex("\\d+").findAll(value).mapNotNull { it.value.toIntOrNull() }.filter { it > 0 }.distinct().toList()
+
+    private fun queryDisplayName(uri: Uri): String? =
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+
+    private fun saveToDownloads(filename: String, mimeType: String, bytes: ByteArray) {
+        val safeName = filename.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifBlank { "VT-AI-duzenlenmis-dosya" }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("İndirme dosyası oluşturulamadı.")
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("İşlenmiş dosya kaydedilemedi.")
+            contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+        } else {
+            val target = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), safeName)
+            FileOutputStream(target).use { it.write(bytes) }
         }
     }
 }
