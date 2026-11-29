@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.media.MediaPlayer
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
@@ -33,6 +34,9 @@ class AlarmMusicService : Service() {
             player?.release()
             player = MediaPlayer().apply {
                 isLooping = true
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                val volume = ReminderStore.getVolume(this@AlarmMusicService) / 100f
+                setVolume(volume, volume)
                 if (!uriText.isNullOrBlank()) setDataSource(this@AlarmMusicService, Uri.parse(uriText))
                 else {
                     val defaultAlarm = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
@@ -60,6 +64,8 @@ class AlarmMusicService : Service() {
 
     private fun buildNotification(message: String): Notification {
         val stopIntent = Intent(this, AlarmMusicService::class.java).setAction(ACTION_STOP)
+        val snooze5 = snoozePendingIntent(message, 5)
+        val snooze10 = snoozePendingIntent(message, 10)
         val stopPending = PendingIntent.getService(
             this, 9402, stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -71,8 +77,20 @@ class AlarmMusicService : Service() {
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
+            .addAction(android.R.drawable.ic_media_rew, "5 dk ertele", snooze5)
+            .addAction(android.R.drawable.ic_media_rew, "10 dk ertele", snooze10)
             .addAction(android.R.drawable.ic_media_pause, "Alarmı durdur", stopPending)
             .build()
+    }
+
+    private fun snoozePendingIntent(message: String, minutes: Int): PendingIntent {
+        val intent = Intent(this, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_SNOOZE
+            putExtra("id", notificationId)
+            putExtra("message", message)
+            putExtra("minutes", minutes)
+        }
+        return PendingIntent.getBroadcast(this, 9500 + minutes, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun stopMusic() {
