@@ -112,7 +112,7 @@ object ReminderStore {
             manager.createNotificationChannel(alarmChannel)
         }
         val stopIntent = Intent(context, ReminderReceiver::class.java).apply {
-            action = ACTION_STOP
+            action = ReminderReceiver.ACTION_STOP
             putExtra("id", id)
         }
         val stopPending = PendingIntent.getBroadcast(
@@ -120,7 +120,7 @@ object ReminderStore {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val snooze5Intent = Intent(context, ReminderReceiver::class.java).apply {
-            action = ACTION_SNOOZE
+            action = ReminderReceiver.ACTION_SNOOZE
             putExtra("id", id)
             putExtra("message", message)
             putExtra("minutes", 5)
