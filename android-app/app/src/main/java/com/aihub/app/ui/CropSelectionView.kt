@@ -33,7 +33,8 @@ class CropSelectionView @JvmOverloads constructor(
         bitmapWidth = width
         bitmapHeight = height
         updateImageArea()
-        if (selection.isEmpty) resetSelection()
+        selection.setEmpty()
+        resetSelection()
         invalidate()
     }
 
