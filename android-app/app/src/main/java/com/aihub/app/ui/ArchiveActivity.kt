@@ -33,6 +33,7 @@ class ArchiveActivity : AppCompatActivity() {
     private var selectedCategory = "Tümü"
     private lateinit var currentDir: File
     private val selectedFiles = linkedSetOf<String>()
+    private var selectionMode = false
     private lateinit var selectionBar: LinearLayout
     private val backupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) exportArchive(uri)
@@ -90,7 +91,7 @@ class ArchiveActivity : AppCompatActivity() {
         selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = android.view.View.GONE }
         selectionBar.addView(actionText("Paylaş") { shareSelected() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
         selectionBar.addView(actionText("Sil") { deleteSelected() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
-        selectionBar.addView(actionText("Seçimi temizle") { selectedFiles.clear(); render(search.text?.toString().orEmpty()) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        selectionBar.addView(actionText("Seçimi temizle") { selectedFiles.clear(); selectionMode = false; render(search.text?.toString().orEmpty()) }, LinearLayout.LayoutParams(0, dp(42), 1f))
         root.addView(selectionBar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         val scroll = ScrollView(this)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -130,7 +131,7 @@ class ArchiveActivity : AppCompatActivity() {
 
     private fun render(query: String) {
         list.removeAllViews()
-        selectionBar.visibility = if (selectedFiles.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        selectionBar.visibility = if (selectionMode) android.view.View.VISIBLE else android.view.View.GONE
         val filtered = allEntries.filter { file ->
             file.name.contains(query, ignoreCase = true) &&
                 (file.isDirectory || selectedCategory == "Tümü" || category(file) == selectedCategory)
@@ -152,7 +153,7 @@ class ArchiveActivity : AppCompatActivity() {
                 }
                 isClickable = true; isFocusable = true
                 setOnClickListener {
-                    if (selectedFiles.isNotEmpty() && file.isFile) {
+                    if (selectionMode && file.isFile) {
                         if (!selectedFiles.add(file.absolutePath)) selectedFiles.remove(file.absolutePath)
                         render(query)
                     } else if (file.isDirectory) { selectedFiles.clear(); currentDir = file; search.setText(""); refresh() }
@@ -160,6 +161,7 @@ class ArchiveActivity : AppCompatActivity() {
                 }
                 setOnLongClickListener {
                     if (file.isFile) {
+                        selectionMode = true
                         selectedFiles.add(file.absolutePath)
                         render(query)
                     } else showEntryActions(file)
@@ -235,11 +237,8 @@ class ArchiveActivity : AppCompatActivity() {
     }
 
     private fun toggleSelectionMode() {
-        if (selectedFiles.isEmpty()) {
-            val firstFile = allEntries.firstOrNull { it.isFile }
-            if (firstFile != null) selectedFiles.add(firstFile.absolutePath)
-            else toast("Seçilecek dosya bulunamadı.")
-        } else selectedFiles.clear()
+        selectionMode = !selectionMode
+        if (!selectionMode) selectedFiles.clear()
         render(search.text?.toString().orEmpty())
     }
 
@@ -266,6 +265,7 @@ class ArchiveActivity : AppCompatActivity() {
                 var deleted = 0
                 files.forEach { if (it.delete()) deleted++ }
                 selectedFiles.clear()
+                selectionMode = false
                 toast("$deleted dosya silindi.")
                 refresh()
             }.show()
@@ -275,6 +275,7 @@ class ArchiveActivity : AppCompatActivity() {
         val root = ArchiveStore.directory(this)
         if (currentDir.absolutePath != root.absolutePath) {
             selectedFiles.clear()
+            selectionMode = false
             currentDir = currentDir.parentFile ?: root
             refresh()
         } else finish()
