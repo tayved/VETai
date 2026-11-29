@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,7 +16,7 @@ import org.json.JSONObject
 object ReminderStore {
     private const val PREFS = "vt_ai_reminders"
     private const val KEY = "items"
-    private const val CHANNEL = "vt_ai_reminders"
+    private const val CHANNEL = "vt_ai_reminders_alarm_sound_v2"
     private const val MUSIC_PREF = "music_uri"
     private const val VOLUME_PREF = "music_volume"
 
@@ -102,9 +103,18 @@ object ReminderStore {
     fun notify(context: Context, id: Int, message: String) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "VT AI Hatırlatıcıları", NotificationManager.IMPORTANCE_HIGH)
+            val alarmChannel = NotificationChannel(
+                CHANNEL, "VT AI Sesli Hatırlatıcılar", NotificationManager.IMPORTANCE_HIGH
             )
+            val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val alarmAttributes = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            alarmChannel.setSound(alarmSound, alarmAttributes)
+            alarmChannel.enableVibration(true)
+            manager.createNotificationChannel(alarmChannel)
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
@@ -141,7 +151,10 @@ class ReminderReceiver : BroadcastReceiver() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent)
             else context.startService(serviceIntent)
-        } catch (_: Exception) { }
+        } catch (error: Exception) {
+            context.getSharedPreferences("vt_ai_reminders", Context.MODE_PRIVATE)
+                .edit().putString("last_alarm_start_error", error.javaClass.simpleName + ": " + (error.message ?: "bilinmeyen hata")).apply()
+        }
     }
     companion object { const val ACTION_SNOOZE = "com.aihub.app.SNOOZE_REMINDER" }
 }
