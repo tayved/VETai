@@ -7,6 +7,32 @@ interface Env {
   AI: Ai;
 }
 
+function escapeXml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function safeFilename(value: unknown): string {
+  const cleaned = String(value ?? "VT-AI")
+    .trim()
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/\\.+$/g, "")
+    .slice(0, 80);
+  return cleaned || "VT-AI";
+}
+
+function safeSheetName(value: unknown, index: number): string {
+  const cleaned = String(value ?? `Sayfa${index + 1}`)
+    .replace(/[\\\\/:?*\\[\\]]/g, "_")
+    .trim()
+    .slice(0, 31);
+  return cleaned || `Sayfa${index + 1}`;
+}
+
 function generateCSV(data: string[][]): string {
   return data
     .map((row) =>
@@ -30,7 +56,7 @@ function generateExcelXML(sheets: { name: string; data: string[][] }[]): string 
           .map(
             (row) =>
               `<Row>${row
-                .map((cell) => `<Cell><Data ss:Type="String">${String(cell).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</Data></Cell>`)
+                .map((cell) => `<Cell><Data ss:Type="String">${escapeXml(cell)}</Data></Cell>`)
                 .join("")}</Row>`,
           )
           .join("")}
@@ -133,7 +159,7 @@ export default {
 
         return Response.json({
           success: true,
-          filename: `${filename}.${ext}`,
+          filename: `${safeFilename(filename)}.${ext}`,
           contentType,
           content: base64,
           message: `${fileFormat.toUpperCase()} dosyası oluşturuldu`,
