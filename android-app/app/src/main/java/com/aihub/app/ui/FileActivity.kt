@@ -253,6 +253,14 @@ class FileActivity : AppCompatActivity() {
         binding.tvDocumentPreview.text = "Dosya içeriği okunuyor…"
         lifecycleScope.launch {
             try {
+                // Resim, ses ve videoları metne çevirmeye çalışma; Android'in uygun
+                // görüntüleyicisi/oynatıcısı ile aç ve dosya sekmesine geri dön.
+                if (mime.startsWith("image/") || mime.startsWith("audio/") || mime.startsWith("video/")) {
+                    openMediaPreview(uri, mime, selectedMediaName)
+                    binding.tvDocumentPreview.text = "Medya dosyası Android görüntüleyicisinde açıldı: $selectedMediaName"
+                    binding.tvFileResult.text = "Dosyayı görüntüledikten sonra Düzenle sekmesindeki medya işlemlerini kullanabilir, sonucu İndirilenler klasörüne kaydedebilirsiniz."
+                    return@launch
+                }
                 val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: throw IllegalStateException("Dosya okunamadı.")
                 if (bytes.isEmpty()) throw IllegalStateException("Dosya boş.")
@@ -286,6 +294,24 @@ class FileActivity : AppCompatActivity() {
                 binding.progressBarFile.visibility = View.GONE
                 binding.btnPreviewMedia.isEnabled = true
             }
+        }
+    }
+
+    private fun openMediaPreview(uri: Uri, mime: String, filename: String) {
+        val resolvedMime = when {
+            mime.isNotBlank() && mime != "application/octet-stream" -> mime
+            filename.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp") -> "image/*"
+            filename.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac") -> "audio/*"
+            else -> "video/*"
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, resolvedMime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            throw IllegalStateException("Bu medya türünü açabilecek bir uygulama telefonda bulunamadı.")
         }
     }
 
