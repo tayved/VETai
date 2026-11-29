@@ -1,5 +1,7 @@
 package com.aihub.app.ui
 
+import com.aihub.app.R
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
