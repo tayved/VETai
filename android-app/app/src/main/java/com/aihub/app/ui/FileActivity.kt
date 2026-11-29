@@ -72,6 +72,7 @@ class FileActivity : AppCompatActivity() {
                 binding.layoutWord.visibility = if (tab.position == 1) View.VISIBLE else View.GONE
                 binding.layoutAi.visibility = if (tab.position == 2) View.VISIBLE else View.GONE
                 binding.layoutMedia.visibility = if (tab.position == 3) View.VISIBLE else View.GONE
+                binding.layoutPdf.visibility = if (tab.position == 4) View.VISIBLE else View.GONE
             }
             override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
             override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
@@ -82,10 +83,14 @@ class FileActivity : AppCompatActivity() {
                 "application/pdf", "image/*", "audio/*", "video/*",
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "application/msword", "application/vnd.ms-excel",
+                "application/vnd.ms-powerpoint", "application/vnd.oasis.opendocument.text",
+                "application/vnd.oasis.opendocument.spreadsheet", "*/*"
             ))
         }
         binding.btnProcessMedia.setOnClickListener { processSelectedMedia() }
+        binding.btnCreatePdf.setOnClickListener { createPdfDocument() }
 
         binding.btnCreateExcel.setOnClickListener {
             val filename = binding.etExcelFilename.text.toString().trim().ifEmpty { "rapor" }
@@ -138,6 +143,76 @@ class FileActivity : AppCompatActivity() {
                 } catch (e: Exception) { binding.tvFileResult.text = "❌ Hata: ${e.message}" }
                 finally { binding.progressBarFile.visibility = View.GONE }
             }
+        }
+    }
+
+
+    private fun createPdfDocument() {
+        val filename = binding.etPdfFilename.text.toString().trim().ifEmpty { "belge" }
+            .let { if (it.lowercase(Locale.ROOT).endsWith(".pdf")) it else "$it.pdf" }
+        val heading = binding.etPdfTitle.text.toString().trim().ifEmpty { "Belge" }
+        val content = binding.etPdfContent.text.toString().trim()
+        if (content.isEmpty()) {
+            binding.tvFileResult.text = "Lütfen PDF içeriğini girin."
+            return
+        }
+        binding.progressBarFile.visibility = View.VISIBLE
+        try {
+            val document = android.graphics.pdf.PdfDocument()
+            val pageWidth = 595
+            val pageHeight = 842
+            val margin = 48f
+            val titlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 20f
+                typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+                color = android.graphics.Color.BLACK
+            }
+            val bodyPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 12f
+                typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+                color = android.graphics.Color.BLACK
+            }
+            val maxWidth = pageWidth - margin * 2
+            val lines = mutableListOf<String>()
+            content.split("\\n").forEach { paragraph ->
+                if (paragraph.isBlank()) { lines.add(""); return@forEach }
+                var line = ""
+                paragraph.split(Regex("\\s+")).forEach { word ->
+                    val candidate = if (line.isEmpty()) word else "$line $word"
+                    if (bodyPaint.measureText(candidate) > maxWidth && line.isNotEmpty()) {
+                        lines.add(line)
+                        line = word
+                    } else line = candidate
+                }
+                if (line.isNotEmpty()) lines.add(line)
+            }
+            var pageNumber = 1
+            var page = document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+            var canvas = page.canvas
+            var y = 72f
+            canvas.drawText(heading, margin, y, titlePaint)
+            y += 34f
+            lines.forEach { line ->
+                if (y > pageHeight - 54f) {
+                    document.finishPage(page)
+                    pageNumber++
+                    page = document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+                    canvas = page.canvas
+                    y = 60f
+                }
+                if (line.isNotEmpty()) canvas.drawText(line, margin, y, bodyPaint)
+                y += 19f
+            }
+            document.finishPage(page)
+            val output = java.io.ByteArrayOutputStream()
+            document.writeTo(output)
+            document.close()
+            saveToDownloads(filename, "application/pdf", output.toByteArray())
+            binding.tvFileResult.text = "✅ PDF oluşturuldu ve İndirilenler klasörüne kaydedildi: $filename"
+        } catch (e: Exception) {
+            binding.tvFileResult.text = "❌ PDF oluşturulamadı: ${e.localizedMessage ?: "Bilinmeyen hata"}"
+        } finally {
+            binding.progressBarFile.visibility = View.GONE
         }
     }
 
