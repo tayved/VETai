@@ -108,7 +108,7 @@ object ApiClient {
                         "probe_media" -> "Dosya bilgileri:\n" + parsed.optJSONObject("result")?.toString(2).orEmpty()
                         else -> extracted.ifBlank { "İşlem tamamlandı." }
                     }
-                    return JSONObject().apply {
+                    return@use JSONObject().apply {
                         put("success", true)
                         put("answer", answer)
                         put("routing", "media-engine")
