@@ -434,7 +434,7 @@ class FileActivity : AppCompatActivity() {
         // uzantıdan önceki standart biçime dönüştür.
         val misplacedSuffix = Regex("^(.*?)(\\.[^.]+)\\((\\d+)\\)$").matchEntire(cleanName)
         if (misplacedSuffix != null) {
-            cleanName = "\${misplacedSuffix.groupValues[1]}(\${misplacedSuffix.groupValues[3]})\${misplacedSuffix.groupValues[2]}"
+            cleanName = "${misplacedSuffix.groupValues[1]}(${misplacedSuffix.groupValues[3]})${misplacedSuffix.groupValues[2]}"
         }
 
         val dot = cleanName.lastIndexOf('.')
