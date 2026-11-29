@@ -89,9 +89,10 @@ class ArchiveActivity : AppCompatActivity() {
         }
         root.addView(info)
         selectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = android.view.View.GONE }
-        selectionBar.addView(actionText("Paylaş") { shareSelected() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
-        selectionBar.addView(actionText("Sil") { deleteSelected() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
-        selectionBar.addView(actionText("Seçimi temizle") { selectedFiles.clear(); selectionMode = false; render(search.text?.toString().orEmpty()) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        selectionBar.addView(actionText("Taşı") { moveSelected() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+        selectionBar.addView(actionText("Kopyala") { copySelected() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+        selectionBar.addView(actionText("Paylaş") { shareSelected() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+        selectionBar.addView(actionText("Sil") { deleteSelected() }, LinearLayout.LayoutParams(0, dp(42), 1f))
         root.addView(selectionBar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         val scroll = ScrollView(this)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -242,6 +243,73 @@ class ArchiveActivity : AppCompatActivity() {
         render(search.text?.toString().orEmpty())
     }
 
+    private fun moveSelected() {
+        val files = selectedFiles.map { File(it) }.filter { it.exists() }
+        if (files.isEmpty()) { toast("Önce dosya seç."); return }
+        chooseDestination(null, true, files)
+    }
+
+    private fun copySelected() {
+        val files = selectedFiles.map { File(it) }.filter { it.exists() }
+        if (files.isEmpty()) { toast("Önce dosya seç."); return }
+        chooseDestination(null, false, files)
+    }
+
+    private fun chooseDestination(single: File?, move: Boolean, batch: List<File> = emptyList()) {
+        val root = ArchiveStore.directory(this).canonicalFile
+        val sourceItems = if (single != null) listOf(single) else batch
+        val dirs = root.walkTopDown().filter { it.isDirectory }.map { it.canonicalFile }.distinct().toList()
+            .filter { dest -> sourceItems.none { src ->
+                val source = src.canonicalFile
+                dest == source || (src.isDirectory && dest.path.startsWith(source.path + File.separator))
+            } }
+        val labels = dirs.map { dir ->
+            if (dir == root) "📁 Arşiv (ana klasör)" else "📁 " + dir.relativeTo(root).invariantSeparatorsPath
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle(if (move) "Hedef klasörü seç — Taşı" else "Hedef klasörü seç — Kopyala")
+            .setItems(labels) { _, which ->
+                val destination = dirs[which]
+                var completed = 0
+                var skipped = 0
+                sourceItems.forEach { src ->
+                    val target = File(destination, src.name)
+                    if (target.exists() || target.canonicalPath == src.canonicalPath) {
+                        skipped++
+                    } else {
+                        val ok = if (move) moveEntry(src, target) else copyEntry(src, target)
+                        if (ok) completed++ else skipped++
+                    }
+                }
+                if (single == null) {
+                    selectedFiles.clear()
+                    selectionMode = false
+                }
+                refresh()
+                toast("${if (move) "Taşınan" else "Kopyalanan"}: $completed • Atlanan: $skipped")
+            }.setNegativeButton("Vazgeç", null).show()
+    }
+
+    private fun copyEntry(source: File, target: File): Boolean {
+        return try {
+            if (source.isDirectory) {
+                if (!target.mkdirs()) return false
+                source.listFiles()?.all { child -> copyEntry(child, File(target, child.name)) } ?: true
+            } else {
+                target.parentFile?.mkdirs()
+                source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                true
+            }
+        } catch (_: Exception) { target.deleteRecursively(); false }
+    }
+
+    private fun moveEntry(source: File, target: File): Boolean {
+        if (source.renameTo(target)) return true
+        if (!copyEntry(source, target)) return false
+        if (source.deleteRecursively()) return true
+        target.deleteRecursively()
+        return false
+    }
+
     private fun shareSelected() {
         val files = selectedFiles.map { File(it) }.filter { it.isFile }
         if (files.isEmpty()) { toast("Önce dosya seç."); return }
@@ -300,9 +368,12 @@ class ArchiveActivity : AppCompatActivity() {
     }
 
     private fun showEntryActions(file: File) {
-        val options = if (file.isDirectory) arrayOf("Yeniden adlandır", "Sil") else arrayOf("Yeniden adlandır", "Paylaş", "Sil")
+        val options = if (file.isDirectory) arrayOf("Klasöre gir", "Taşı", "Kopyala", "Yeniden adlandır", "Sil") else arrayOf("Taşı", "Kopyala", "Yeniden adlandır", "Paylaş", "Sil")
         AlertDialog.Builder(this).setTitle(file.name).setItems(options) { _, which ->
             when (options[which]) {
+                "Klasöre gir" -> { currentDir = file; search.setText(""); refresh() }
+                "Taşı" -> chooseDestination(file, true)
+                "Kopyala" -> chooseDestination(file, false)
                 "Yeniden adlandır" -> rename(file)
                 "Paylaş" -> share(file)
                 "Sil" -> confirmDelete(file)
