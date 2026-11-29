@@ -393,13 +393,13 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
   // Özet talebinde, ilk düzenleme planı özeti eklememişse ayrı bir üretim çağrısı yap.
   const docxSummaryRequested = ext === "docx" &&
     /özet/i.test(instruction) &&
-    /(en\\s*alta|sonuna|sona|ekle|yaz|ilave)/i.test(instruction);
+    /(en\s*alta|sonuna|sona|ekle|yaz|ilave)/i.test(instruction);
   const hasSummaryParagraphs = Array.isArray(docxPlan.appendParagraphs) &&
     docxPlan.appendParagraphs.some((v: unknown) => typeof v === "string" && v.trim().length > 0);
   if (docxSummaryRequested && !hasSummaryParagraphs) {
     const summaryPrompt = `Aşağıdaki Word belgesinin içeriğini Türkçe olarak özetle. Belgenin ana konusu, önemli bilgiler ve varsa yapılması gereken işlemleri kapsayan 2-4 kısa paragraf üret. Yalnızca geçerli JSON döndür: {"paragraphs":["...","..."]}. Paragraflar boş olmasın ve belge içeriğinde bulunmayan bilgi ekleme.\\nBELGE:\\n${sourceText.slice(0, 45000)}`;
     const summaryRaw = await callProvider(env, provider, summaryPrompt);
-    const summaryClean = summaryRaw.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "").trim();
+    const summaryClean = summaryRaw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
     let summaryResult: any;
     try { summaryResult = JSON.parse(summaryClean); }
     catch { throw new Error("Belge özeti üretildi ancak geçerli biçimde alınamadı. Lütfen tekrar deneyin."); }
