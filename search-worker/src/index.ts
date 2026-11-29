@@ -43,7 +43,38 @@ function stripTags(value: string): string {
   return decodeHtml(value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).trim();
 }
 
-async function searchWithFallback(
+
+async function readSearchPage(result: SearchResult): Promise<string> {
+  try {
+    const response = await fetch(result.url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; VTAI/1.0)",
+        "Accept": "text/html,application/xhtml+xml,text/plain",
+      },
+    });
+    if (!response.ok) return "";
+    const type = response.headers.get("content-type") ?? "";
+    if (!type.includes("text/html") && !type.includes("text/plain")) return "";
+    const raw = await response.text();
+    const cleaned = raw
+      .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
+      .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
+      .replace(/<noscript[\\s\\S]*?<\\/noscript>/gi, " ")
+      .replace(/<(nav|footer|header|svg|form)[^>]*>[\\s\\S]*?<\\/\\1>/gi, " ")
+      .replace(/<[^>]+>/g, " ");
+    return stripTags(cleaned).slice(0, 6500);
+  } catch {
+    return "";
+  }
+}
+
+async function enrichSearchResults(results: SearchResult[]): Promise<SearchResult[]> {
+  return Promise.all(results.slice(0, 4).map(async (result) => {
+    const pageText = await readSearchPage(result);
+    return pageText.length > 250 ? { ...result, description: pageText } : result;
+  }));
+}
+\nasync function searchWithFallback(
   _env: Env,
   query: string,
   limit: number,
@@ -168,13 +199,17 @@ export default {
             attempts: outcome.attempts,
           });
         }
-        const context = results
-          .map((r, i) => `[${i + 1}] ${r.title}\nURL: ${r.url}\n${r.description}`)
-          .join("\n\n");
+        const enrichedResults = await enrichSearchResults(results);
+        const context = enrichedResults
+          .map((r, i) => `[${i + 1}] ${r.title}\\nURL: ${r.url}\\nSayfa içeriği / arama özeti:\\n${r.description}`)
+          .join("\\n\\n");
         const aiResult = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
           messages: [
-            { role: "system", content: "Sen bir araştırma asistanısın. Verilen web arama sonuçlarına dayanarak kullanıcının sorusunu cevapla. Cevabında kaynakları belirt." },
-            { role: "user", content: `Soru: ${query}\n\nWeb arama sonuçları:\n${context}` },
+            {
+              role: "system",
+              content: "Sen VT AI adlı Türkçe bir araştırma asistanısın. HER ZAMAN yalnızca düzgün ve doğal Türkçe yaz. Başka dillerden kelime kullanma. Yalnızca verilen arama sonuçları ve sayfa içeriklerinde açıkça bulunan bilgilere dayan. Güncel duyurularda ilçe, mahalle, başlangıç saati, tahmini bitiş saati ve durum bilgilerini kaynakta yazdığı şekilde aktar. Kaynaklar çelişirse çelişkiyi açıkça belirt; tarih/saat bilgisi daha yeni olan kaynağı önceliklendir, ancak resmi kurum kaynağı varsa onu esas al. Tarih veya güncellik bilgisi yoksa güncelmiş gibi sunma. Bulunmayan saat, mahalle veya sayı üretme. Kesinti kayıtlarını aktif ve süresi dolmuş olarak ayır; tahmini bitiş saatinin garanti olmadığını belirt. Bilgi yoksa açıkça bulunamadığını söyle. Yanıtı kısa başlıklar ve maddelerle düzenle. Kaynakları [1], [2] biçiminde belirt."
+            },
+            { role: "user", content: `Soru: ${query}\\n\\nAşağıdaki web sayfalarının içeriği ve arama sonuçları:\\n${context}` },
           ],
         }) as { response?: string };
         return Response.json({
@@ -182,7 +217,7 @@ export default {
           query: query.trim(),
           provider: outcome.provider,
           answer: aiResult.response,
-          sources: results.map((r) => ({ title: r.title, url: r.url })),
+          sources: enrichedResults.map((r) => ({ title: r.title, url: r.url })),
           attempts: outcome.attempts,
         });
       }
