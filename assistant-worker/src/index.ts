@@ -402,6 +402,19 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
   const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
   const plan = JSON.parse(clean) as { changes?: EditChange[]; summary?: string };
   const docxPlan = plan as any;
+  // PPTX başlık değişikliği için ilk plan boşsa, ilk slayta odaklanan ikinci bir plan iste.
+  if (ext === "pptx" && (!Array.isArray((plan as any).changes) || !(plan as any).changes.length)) {
+    const firstSlideText = sourceText.split("\n").slice(0, 2).join("\n");
+    const titlePrompt = `PowerPoint sunumunun yalnızca ilk slaydındaki ana başlığı değiştir. Kullanıcı yeni başlık vermediyse, sunumun konusuna uygun, profesyonel ve kısa yeni bir başlık üret. İlk slayt metinleri: ${firstSlideText}. Çıktı yalnızca JSON olsun: {"changes":[{"find":"ilk slayttaki mevcut başlığın tam metni","replace":"yeni başlık"}],"removeText":[],"appendText":[],"summary":"İlk slaydın başlığı yenilendi"}. find alanı ilk slayttaki gerçek metinle birebir eşleşmeli. Başlık bulunamazsa boş changes döndür.`;
+    const titleRaw = await callProvider(env, provider, titlePrompt);
+    const titleClean = titleRaw.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "").trim();
+    let titlePlan: any;
+    try { titlePlan = JSON.parse(titleClean); } catch { throw new Error("PowerPoint başlık değişikliği için geçerli düzenleme planı alınamadı."); }
+    if (Array.isArray(titlePlan.changes) && titlePlan.changes.length) {
+      (plan as any).changes = titlePlan.changes;
+      (plan as any).summary = titlePlan.summary || "İlk slaydın başlığı yenilendi.";
+    }
+  }
   // Özet talebinde, ilk düzenleme planı özeti eklememişse ayrı bir üretim çağrısı yap.
   const docxSummaryRequested = ext === "docx" &&
     /özet/i.test(instruction) &&
