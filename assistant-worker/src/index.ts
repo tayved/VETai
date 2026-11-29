@@ -12,7 +12,7 @@ interface Env {
   XAI_API_KEY?: string;
   MEDIA_ENGINE_URL?: string;
   MEDIA_ENGINE_TOKEN?: string;
-  GITHUB_TOKEN?: string;
+  GITHUB_ACTIONS_TOKEN?: string;
   AI?: { run(model: string, inputs: { prompt: string; steps?: number }): Promise<{ image?: string }> };
 }
 
@@ -697,7 +697,7 @@ export default {
 
     // GitHub Actions ücretsiz derleme işini güvenli biçimde başlatır.
     if (url.pathname === "/build/dispatch" && request.method === "POST") {
-      if (!env.GITHUB_TOKEN) return Response.json({ success:false, error:"GitHub bağlantısı henüz yapılandırılmadı. Worker için GITHUB_TOKEN secret eklenmeli." }, { status:503, headers:cors });
+      if (!env.GITHUB_ACTIONS_TOKEN) return Response.json({ success:false, error:"GitHub bağlantısı henüz yapılandırılmadı. Worker için GITHUB_ACTIONS_TOKEN secret eklenmeli." }, { status:503, headers:cors });
       try {
         const body = await request.json() as { sourceUrl?:string; target?:string; projectPath?:string; entryFile?:string };
         const sourceUrl = String(body.sourceUrl || "").trim();
@@ -710,7 +710,7 @@ export default {
         if (body.projectPath) inputs.project_path = String(body.projectPath).slice(0,180);
         if (body.entryFile) inputs.entry_file = String(body.entryFile).slice(0,180);
         const dispatch = await fetch("https://api.github.com/repos/tayved/VETai/actions/workflows/build-user-project.yml/dispatches", {
-          method:"POST", headers:{ "Authorization": "Bearer " + env.GITHUB_TOKEN, "Accept":"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28", "Content-Type":"application/json", "User-Agent":"VT-AI" },
+          method:"POST", headers:{ "Authorization": "Bearer " + env.GITHUB_ACTIONS_TOKEN, "Accept":"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28", "Content-Type":"application/json", "User-Agent":"VT-AI" },
           body:JSON.stringify({ ref:"main", inputs }), signal:AbortSignal.timeout(20000)
         });
         if (dispatch.status !== 204) {
