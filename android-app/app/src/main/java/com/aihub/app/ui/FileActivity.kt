@@ -34,7 +34,9 @@ class FileActivity : AppCompatActivity() {
     private var selectedMediaName: String = "dosya"
     private var previewBitmap: Bitmap? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var videoMediaPlayer: MediaPlayer? = null
     private var mediaDurationMs: Long = 0L
+    private var imageZoom = 1f
 
     private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -44,6 +46,12 @@ class FileActivity : AppCompatActivity() {
             mediaDurationMs = 0L
             mediaPlayer?.release()
             mediaPlayer = null
+            videoMediaPlayer = null
+            imageZoom = 1f
+            binding.imageMediaPreview.scaleX = 1f
+            binding.imageMediaPreview.scaleY = 1f
+            binding.cropSelectionOverlay.scaleX = 1f
+            binding.cropSelectionOverlay.scaleY = 1f
             binding.cropSelectionOverlay.visibility = View.GONE
             binding.rangeTimeline.visibility = View.GONE
             binding.tvTimelineHelp.visibility = View.GONE
@@ -120,6 +128,19 @@ class FileActivity : AppCompatActivity() {
         binding.btnMediaRotate.setOnClickListener { rotatePreviewImage() }
         binding.btnMediaCrop.setOnClickListener { cropPreviewImage() }
         binding.btnMediaSave.setOnClickListener { savePreviewMedia() }
+        binding.btnMediaPlayPause.setOnClickListener { toggleMediaPlayback() }
+        binding.btnImageZoomIn.setOnClickListener { changeImageZoom(0.2f) }
+        binding.btnImageZoomOut.setOnClickListener { changeImageZoom(-0.2f) }
+        binding.seekMediaVolume.progress = 100
+        binding.seekMediaVolume.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                val v = progress.coerceIn(0, 100) / 100f
+                mediaPlayer?.setVolume(v, v)
+                videoMediaPlayer?.setVolume(v, v)
+            }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {}
+        })
         binding.btnMediaCut.setOnClickListener {
             val cutPosition = visibleMediaOperationIndices.indexOf(8)
             if (cutPosition >= 0) {
@@ -407,14 +428,25 @@ class FileActivity : AppCompatActivity() {
         binding.imageMediaPreview.visibility = View.GONE
         binding.videoMediaPreview.visibility = View.GONE
         binding.audioPreviewLabel.visibility = View.GONE
+        binding.mediaPlaybackControls.visibility = View.GONE
+        binding.imageZoomControls.visibility = View.GONE
+        videoMediaPlayer = null
         when {
             mime.startsWith("image/") -> {
                 val bitmap = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
                     ?: throw IllegalStateException("Resim açılamadı.")
                 previewBitmap = bitmap
                 binding.imageMediaPreview.setImageBitmap(bitmap)
+                binding.imageMediaPreview.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                binding.imageMediaPreview.adjustViewBounds = false
+                binding.imageMediaPreview.scaleX = 1f
+                binding.imageMediaPreview.scaleY = 1f
+                binding.cropSelectionOverlay.scaleX = 1f
+                binding.cropSelectionOverlay.scaleY = 1f
+                imageZoom = 1f
                 binding.imageMediaPreview.visibility = View.VISIBLE
                 binding.cropSelectionOverlay.setImageSize(bitmap.width, bitmap.height)
+                binding.imageZoomControls.visibility = View.VISIBLE
                 binding.cropSelectionOverlay.visibility = View.VISIBLE
                 binding.rangeTimeline.visibility = View.GONE
                 binding.tvTimelineHelp.visibility = View.GONE
@@ -426,7 +458,12 @@ class FileActivity : AppCompatActivity() {
                 binding.cropSelectionOverlay.visibility = View.GONE
                 binding.videoMediaPreview.setVideoURI(uri)
                 binding.videoMediaPreview.visibility = View.VISIBLE
+                binding.mediaPlaybackControls.visibility = View.VISIBLE
+                binding.btnMediaPlayPause.text = "Ⅱ Durdur"
                 binding.videoMediaPreview.setOnPreparedListener { player ->
+                    videoMediaPlayer = player
+                    val v = binding.seekMediaVolume.progress.coerceIn(0, 100) / 100f
+                    player.setVolume(v, v)
                     mediaDurationMs = player.duration.toLong().coerceAtLeast(1L)
                     binding.rangeTimeline.setDuration(mediaDurationMs)
                     binding.rangeTimeline.visibility = View.VISIBLE
@@ -442,6 +479,8 @@ class FileActivity : AppCompatActivity() {
                 binding.cropSelectionOverlay.visibility = View.GONE
                 binding.audioPreviewLabel.text = "♫ Ses dosyası: " + selectedMediaName
                 binding.audioPreviewLabel.visibility = View.VISIBLE
+                binding.mediaPlaybackControls.visibility = View.VISIBLE
+                binding.btnMediaPlayPause.text = "Ⅱ Durdur"
                 binding.rangeTimeline.visibility = View.GONE
                 mediaPlayer?.release()
                 mediaPlayer = MediaPlayer().apply {
@@ -451,7 +490,8 @@ class FileActivity : AppCompatActivity() {
                             .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build()
                     )
-                    setVolume(1.0f, 1.0f)
+                    val initialVolume = binding.seekMediaVolume.progress.coerceIn(0, 100) / 100f
+                    setVolume(initialVolume, initialVolume)
                     setDataSource(this@FileActivity, uri)
                     setOnPreparedListener { player ->
                         mediaDurationMs = player.duration.toLong().coerceAtLeast(1L)
@@ -460,6 +500,7 @@ class FileActivity : AppCompatActivity() {
                         binding.tvTimelineHelp.visibility = View.VISIBLE
                         binding.tvTimelineHelp.text = "Kesilecek başlangıç ve bitiş noktalarını zaman çizgisi üzerindeki tutamaçlardan seçin."
                         start()
+                        binding.btnMediaPlayPause.text = "Ⅱ Durdur"
                         binding.audioPreviewLabel.text = "♫ Çalıyor: " + selectedMediaName
                     }
                     setOnCompletionListener {
@@ -478,11 +519,46 @@ class FileActivity : AppCompatActivity() {
         }
     }
 
+    private fun toggleMediaPlayback() {
+        if (binding.videoMediaPreview.visibility == View.VISIBLE) {
+            if (binding.videoMediaPreview.isPlaying) {
+                binding.videoMediaPreview.pause()
+                binding.btnMediaPlayPause.text = "▶ Başlat"
+            } else {
+                binding.videoMediaPreview.start()
+                binding.btnMediaPlayPause.text = "Ⅱ Durdur"
+            }
+            return
+        }
+        val player = mediaPlayer ?: return
+        if (player.isPlaying) {
+            player.pause()
+            binding.btnMediaPlayPause.text = "▶ Başlat"
+            binding.audioPreviewLabel.text = "♫ Duraklatıldı: " + selectedMediaName
+        } else {
+            if (player.currentPosition >= player.duration && player.duration > 0) player.seekTo(0)
+            player.start()
+            binding.btnMediaPlayPause.text = "Ⅱ Durdur"
+            binding.audioPreviewLabel.text = "♫ Çalıyor: " + selectedMediaName
+        }
+    }
+
+    private fun changeImageZoom(delta: Float) {
+        if (previewBitmap == null) return
+        imageZoom = (imageZoom + delta).coerceIn(1f, 3f)
+        binding.imageMediaPreview.scaleX = imageZoom
+        binding.imageMediaPreview.scaleY = imageZoom
+        binding.cropSelectionOverlay.scaleX = imageZoom
+        binding.cropSelectionOverlay.scaleY = imageZoom
+        binding.tvFileResult.text = "Görüntü yakınlaştırma: %" + (imageZoom * 100).toInt()
+    }
+
     private fun rotatePreviewImage() {
         val source = previewBitmap ?: return
         val matrix = Matrix().apply { postRotate(90f) }
         previewBitmap = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
         binding.imageMediaPreview.setImageBitmap(previewBitmap)
+        binding.cropSelectionOverlay.setImageSize(previewBitmap!!.width, previewBitmap!!.height)
         binding.tvFileResult.text = "Resim 90 derece döndürüldü. Kaydet simgesine basın."
     }
 
