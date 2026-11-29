@@ -782,7 +782,7 @@ async function createProjectFixPlan(env: Env, instruction: string, originals: Or
   const errors: string[] = [];
   for (const provider of providers) {
     try {
-      const raw = await callProvider(env, provider, prompt);
+      const raw = await callProvider(env, provider, prompt, [], provider === "claude" ? 2400 : 4096);
       const start = raw.indexOf("{");
       const end = raw.lastIndexOf("}");
       if (start < 0 || end <= start) throw new Error("Model geçerli JSON düzeltme planı döndürmedi.");
