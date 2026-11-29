@@ -17,6 +17,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
 
 class MediaLibraryActivity : AppCompatActivity() {
     private data class MediaFile(val uri: Uri, val name: String, val duration: Long)
@@ -38,6 +39,8 @@ class MediaLibraryActivity : AppCompatActivity() {
         title = "Telefon Medya Oynatıcı"
         list = findViewById(R.id.mediaList)
         playerView = findViewById(R.id.videoPlayerView)
+        playerView.useController = true
+        playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         audioPanel = findViewById(R.id.audioPanel)
         playButton = findViewById(R.id.btnPlayPause)
         titleView = findViewById(R.id.tvNowPlaying)
