@@ -70,13 +70,26 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                     if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
                 } ?: "alarm_muzigi"
-                val target = File(filesDir, "vt_ai_alarm_music")
+                val mime = contentResolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty()
+                val originalExtension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                val extension = originalExtension.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) }
+                    ?: when (mime) {
+                        "audio/mpeg" -> "mp3"
+                        "audio/mp4", "audio/x-m4a" -> "m4a"
+                        "audio/aac" -> "aac"
+                        "audio/wav", "audio/x-wav" -> "wav"
+                        "audio/ogg" -> "ogg"
+                        "audio/flac" -> "flac"
+                        else -> throw IllegalStateException("Ses dosyasının biçimi belirlenemedi. MP3, M4A, WAV, AAC veya OGG dosyası seç.")
+                    }
+                val target = File(filesDir, "vt_ai_alarm_music.$extension")
                 contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(target).use { output -> input.copyTo(output) }
                 } ?: throw IllegalStateException("Müzik dosyası okunamadı.")
                 if (!target.exists() || target.length() == 0L) throw IllegalStateException("Müzik dosyası boş.")
+                filesDir.listFiles()?.filter { it.name.startsWith("vt_ai_alarm_music.") && it != target }?.forEach { it.delete() }
                 ReminderStore.setMusicUri(this, Uri.fromFile(target).toString())
-                appendToChat("🎵 Alarm müziği kaydedildi: $name\nMüzik uygulama içine kopyalandı; sonraki hatırlatmalarda kullanılacak.\n\n")
+                appendToChat("🎵 Alarm müziği kaydedildi: $name\\nDosya biçimi: .$extension — müzik uygulama içine kopyalandı.\\nEski biçimsiz kayıt yerine bu dosya kullanılacak.\\n\\n")
             } catch (e: Exception) {
                 appendToChat("Müzik kaydedilemedi: ${e.localizedMessage ?: "Dosyaya erişilemiyor"}\n\n")
             }
