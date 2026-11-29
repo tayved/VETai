@@ -28,6 +28,8 @@ class FileActivity : AppCompatActivity() {
     private lateinit var binding: ActivityFileBinding
     private var selectedMediaUri: Uri? = null
     private var selectedMediaName: String = "dosya"
+    private var previewBitmap: Bitmap? = null
+    private var mediaPlayer: MediaPlayer? = null
 
     private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -91,6 +93,14 @@ class FileActivity : AppCompatActivity() {
         }
         binding.btnProcessMedia.setOnClickListener { processSelectedMedia() }
         binding.btnPreviewMedia.setOnClickListener { previewSelectedMedia() }
+        binding.btnMediaRotate.setOnClickListener { rotatePreviewImage() }
+        binding.btnMediaCrop.setOnClickListener { cropPreviewImage() }
+        binding.btnMediaSave.setOnClickListener { savePreviewMedia() }
+        binding.btnMediaCut.setOnClickListener {
+            binding.spinnerMediaOperation.setSelection(8)
+            binding.etMediaOption1.requestFocus()
+            binding.tvFileResult.text = "Kesme işlemi için başlangıç ve süreyi girin."
+        }
         // İç önizleme kaydırılırken dış sayfanın kaydırmasını engelle.
         binding.scrollDocumentPreview.setOnTouchListener { view, event ->
             when (event.actionMasked) {
@@ -253,12 +263,9 @@ class FileActivity : AppCompatActivity() {
         binding.tvDocumentPreview.text = "Dosya içeriği okunuyor…"
         lifecycleScope.launch {
             try {
-                // Resim, ses ve videoları metne çevirmeye çalışma; Android'in uygun
-                // görüntüleyicisi/oynatıcısı ile aç ve dosya sekmesine geri dön.
                 if (mime.startsWith("image/") || mime.startsWith("audio/") || mime.startsWith("video/")) {
-                    openMediaPreview(uri, mime, selectedMediaName)
-                    binding.tvDocumentPreview.text = "Medya dosyası Android görüntüleyicisinde açıldı: $selectedMediaName"
-                    binding.tvFileResult.text = "Dosyayı görüntüledikten sonra Düzenle sekmesindeki medya işlemlerini kullanabilir, sonucu İndirilenler klasörüne kaydedebilirsiniz."
+                    showMediaInsideApp(uri, mime)
+                    binding.tvFileResult.text = "Medya VT AI içinde açıldı."
                     return@launch
                 }
                 val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
