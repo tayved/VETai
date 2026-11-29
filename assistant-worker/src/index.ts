@@ -12,6 +12,7 @@ interface Env {
   XAI_API_KEY?: string;
   MEDIA_ENGINE_URL?: string;
   MEDIA_ENGINE_TOKEN?: string;
+  AI?: { run(model: string, inputs: { prompt: string; steps?: number }): Promise<{ image?: string }> };
 }
 
 type Provider = "gemini" | "openai" | "claude" | "deepseek" | "mistral" | "grok";
@@ -680,54 +681,38 @@ export default {
         }, { status: 502, headers: cors });
       }
     }
-    // Metin isteminden dosya yüklemeden görsel üretimi.
+    // Ücretsiz günlük kotayı kullanan Cloudflare Workers AI ile görsel üretimi.
     if (url.pathname === "/media/image" && request.method === "POST") {
-      if (!env.OPENAI_API_KEY) {
-        return Response.json({ success: false, error: "Görsel üretimi için OPENAI_API_KEY tanımlı değil." }, { status: 503, headers: cors });
-      }
       try {
-        const body = await request.json() as { prompt?: string; size?: string };
-        const prompt = String(body.prompt || "").trim().slice(0, 8000);
+        const body = await request.json() as { prompt?: string };
+        const prompt = String(body.prompt || "").trim().slice(0, 2000);
         if (prompt.length < 3) {
           return Response.json({ success: false, error: "Lütfen oluşturulacak görseli tarif edin." }, { status: 400, headers: cors });
         }
-        const allowedSizes = new Set(["1024x1024", "1536x1024", "1024x1536"]);
-        const size = allowedSizes.has(String(body.size || "")) ? String(body.size) : "1024x1024";
-        const upstream = await fetch("https://api.openai.com/v1/images/generations", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${env.OPENAI_API_KEY}` },
-          body: JSON.stringify({
-            model: "gpt-image-2.5-flare",
-            prompt,
-            n: 1,
-            size,
-            quality: "medium",
-            output_format: "png",
-            background: "auto"
-          }),
-          signal: AbortSignal.timeout(180000),
-        });
-        const data = await readJson(upstream);
-        if (!upstream.ok) {
-          const reason = data.error?.message || `OpenAI görsel servisi HTTP ${upstream.status}`;
-          return Response.json({ success: false, error: "Görsel oluşturulamadı.", details: reason }, { status: upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502, headers: cors });
+        if (!env.AI) {
+          return Response.json({
+            success: false,
+            error: "Cloudflare görsel motoru henüz etkin değil.",
+            details: "Worker için AI bağlantısı eklenmeli ve yeniden dağıtılmalı."
+          }, { status: 503, headers: cors });
         }
-        const encoded = data.data?.[0]?.b64_json;
+        const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 4 });
+        const encoded = result?.image;
         if (typeof encoded !== "string" || !encoded.length) {
-          return Response.json({ success: false, error: "Görsel servisi boş çıktı döndürdü." }, { status: 502, headers: cors });
+          return Response.json({ success: false, error: "Cloudflare görsel motoru boş çıktı döndürdü." }, { status: 502, headers: cors });
         }
         return Response.json({
           success: true,
           answer: "Görsel başarıyla oluşturuldu. Görsele dokunarak telefonuna kaydedebilirsin.",
-          routing: "openai-image",
-          files: [{ filename: "VT-AI-olusturulan-gorsel.png", mimeType: "image/png", data: encoded }]
+          routing: "cloudflare-workers-ai-flux",
+          files: [{ filename: "VT-AI-olusturulan-gorsel.jpg", mimeType: "image/jpeg", data: encoded }]
         }, { headers: cors });
       } catch (error) {
         return Response.json({
           success: false,
-          error: "Görsel üretim isteği tamamlanamadı.",
+          error: "Ücretsiz görsel üretim kotası dolmuş veya servis geçici olarak kullanılamıyor.",
           details: error instanceof Error ? error.message : "Bilinmeyen hata"
-        }, { status: 502, headers: cors });
+        }, { status: 503, headers: cors });
       }
     }
 
