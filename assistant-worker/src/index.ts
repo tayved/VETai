@@ -693,6 +693,17 @@ async function startGitHubBuild(env: Env, files: OriginalAttachment[], target: "
     throw new Error("GitHub geçici proje alanı oluşturulamadı (HTTP " + releaseResponse.status + "): " + JSON.stringify(releaseData).slice(0, 400));
   }
   try {
+    // Draft release creation does not reliably create the git tag ref.
+    // Create the tag explicitly so Actions can resolve it with gh release download.
+    const mainRefResponse = await githubApi(env, "/repos/tayved/VETai/git/ref/heads/main");
+    const mainRefData: any = await mainRefResponse.json().catch(() => ({}));
+    const mainSha = mainRefData.object?.sha;
+    if (!mainRefResponse.ok || !mainSha) throw new Error("GitHub ana dal etiketi alınamadı (HTTP " + mainRefResponse.status + ").");
+    const tagResponse = await githubApi(env, "/repos/tayved/VETai/git/refs", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "refs/tags/" + tag, sha: mainSha }),
+    });
+    if (!tagResponse.ok) throw new Error("Geçici derleme etiketi oluşturulamadı (HTTP " + tagResponse.status + "): " + (await tagResponse.text()).slice(0, 300));
     const uploadUrl = String(releaseData.upload_url).replace(/\{\?name,label\}$/, "") + "?name=project.zip";
     const upload = await fetch(uploadUrl, {
       method: "POST",
