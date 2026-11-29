@@ -493,9 +493,10 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (!hasReminderIntent) return false
 
         val now = System.currentTimeMillis()
-        val relative = Regex("""(\d+)\s*(dakika|dk|saat)\s+sonra""").find(normalized)
+        val numberWords = mapOf("bir" to 1L, "iki" to 2L, "üç" to 3L, "uc" to 3L, "dört" to 4L, "dort" to 4L, "beş" to 5L, "bes" to 5L, "altı" to 6L, "alti" to 6L, "yedi" to 7L, "sekiz" to 8L, "dokuz" to 9L, "on" to 10L, "yarım" to 30L, "yarim" to 30L)
+        val relative = Regex("""(\\d+|bir|iki|üç|uc|dört|dort|beş|bes|altı|alti|yedi|sekiz|dokuz|on|yarım|yarim)\\s*(dakika|dk|saat)\\s+sonra""").find(normalized)
         val triggerAt = if (relative != null) {
-            val amount = relative.groupValues[1].toLongOrNull() ?: return false
+            val amount = relative.groupValues[1].toLongOrNull() ?: numberWords[relative.groupValues[1]] ?: return false
             val multiplier = if (relative.groupValues[2] == "saat") 60L * 60L * 1000L else 60L * 1000L
             now + amount * multiplier
         } else {
