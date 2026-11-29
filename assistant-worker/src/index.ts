@@ -66,7 +66,7 @@ async function readJson(response: Response): Promise<any> {
   try { return JSON.parse(raw); } catch { throw new Error(`Servis geçerli JSON döndürmedi (HTTP ${response.status}). ${raw.slice(0, 180)}`); }
 }
 
-async function callProvider(env: Env, provider: Provider, message: string, media: { mimeType: string; data: string }[] = []): Promise<string> {
+async function callProvider(env: Env, provider: Provider, message: string, media: { mimeType: string; data: string }[] = [], maxTokens = 4096): Promise<string> {
   const key = env[KEY_NAMES[provider]];
   if (!key) throw new Error(`${provider} API anahtarı tanımlı değil.`);
   const model = MODELS[provider];
@@ -104,7 +104,7 @@ async function callProvider(env: Env, provider: Provider, message: string, media
   // Diğer OpenAI uyumlu sağlayıcılarda mevcut istek biçimi korunur.
   if (provider !== "grok") {
     requestBody.temperature = 0.7;
-    requestBody.max_tokens = 4096;
+    requestBody.max_tokens = maxTokens;
   }
   const res = await fetch(endpoints[provider], {
     method: "POST",
@@ -401,7 +401,9 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
   }
 
   const prompt = `Kullanıcı bir dosyanın mevcut içeriğinde değişiklik istiyor. YALNIZCA açıkça istenen değişiklikleri belirle. Belgenin tamamını yeniden yazma. Dosyada bulunmayan metni uydurma. Çıktı yalnızca geçerli JSON olsun: {"changes":[{"find":"dosyada bulunan kısa metin","replace":"yeni metin"}],"removeParagraphs":["tamamen silinecek paragrafın metni"],"appendParagraphs":["belgenin sonuna eklenecek paragraf"],"removeText":["PowerPoint slaydından silinecek metin"],"appendText":["PowerPoint sunumunun son slaydına eklenecek metin kutusu"],"summary":"yapılan işlem"}. Word dosyalarında paragraf silme ve yeni paragraf ekleme istenmişse removeParagraphs veya appendParagraphs alanlarını kullan. PowerPoint dosyalarında slayt metni silmek için removeText, mevcut metni değiştirmek için changes, son slayta metin kutusu eklemek için appendText kullan. Kullanıcı yalnızca ilk slaydın başlığını değiştir der ve yeni başlık metni belirtmezse, ilk slayttaki mevcut başlığı belirle ve sunumun konusuna uygun, daha açık ve profesyonel yeni bir başlık üret; bunu changes dizisinde mevcut başlığın tamamını find, yeni başlığı replace olarak ver. Başlık değişikliği için değişiklik metnini kendin üretmekten kaçınma. Kullanıcı özetini yaz, özet ekle, en alta yaz, sonuna ekle veya benzeri bir talimat verirse belgenin tamamını kaynak alarak özeti kendin oluştur ve mutlaka appendParagraphs dizisine koy; bunu yalnızca summary alanına yazmak yeterli değildir. Birden fazla paragraf gerekiyorsa her paragrafı ayrı dizi elemanı yap. removeParagraphs için belgedeki paragraf metnini aynen kullan. Diğer dosya türlerinde yalnızca changes kullan. Değişiklik gerekmiyorsa ilgili dizileri boş bırak. find değeri dosya içeriğinde aynen bulunmalı.\\nKullanıcı talimatı: ${instruction}\\nDosya içeriği:\\n${sourceText.slice(0, 45000)}`;
-  const raw = await callProvider(env, provider, prompt);
+  // OpenRouter/Claude bu anahtar için 2666 token sınırı bildirdi; 2400 token ile isteği sınırla.
+      // Daha kısa çıktı, büyük projelerde tüm dosyaları değiştirmek yerine küçük ve güvenli düzeltmeler üretir.
+      const raw = await callProvider(env, provider, prompt, [], provider === "claude" ? 2400 : 4096);
   const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
   const plan = JSON.parse(clean) as { changes?: EditChange[]; summary?: string };
   const docxPlan = plan as any;
