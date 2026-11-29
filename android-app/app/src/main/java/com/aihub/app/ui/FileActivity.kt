@@ -338,9 +338,25 @@ class FileActivity : AppCompatActivity() {
                 binding.audioPreviewLabel.visibility = View.VISIBLE
                 mediaPlayer?.release()
                 mediaPlayer = MediaPlayer().apply {
+                    setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    setVolume(1.0f, 1.0f)
                     setDataSource(this@FileActivity, uri)
-                    setOnPreparedListener { start(); binding.audioPreviewLabel.text = "♫ Çalıyor: " + selectedMediaName }
-                    setOnCompletionListener { binding.audioPreviewLabel.text = "♫ Çalma tamamlandı: " + selectedMediaName }
+                    setOnPreparedListener {
+                        start()
+                        binding.audioPreviewLabel.text = "♫ Çalıyor: " + selectedMediaName
+                    }
+                    setOnCompletionListener {
+                        binding.audioPreviewLabel.text = "♫ Çalma tamamlandı: " + selectedMediaName
+                    }
+                    setOnErrorListener { _, what, extra ->
+                        binding.audioPreviewLabel.text = "Ses çalınamadı (hata: $what/$extra)"
+                        true
+                    }
                     prepareAsync()
                 }
                 binding.btnMediaRotate.visibility = View.GONE
@@ -697,6 +713,51 @@ class FileActivity : AppCompatActivity() {
                 contentResolver.update(uri, ContentValues().apply {
                     put(MediaStore.Downloads.IS_PENDING, 0)
                 }, null, null)
+
+                // Bazı Android MediaStore sağlayıcıları (1) ekini IS_PENDING=0
+                // aşamasında uzantının arkasına taşıyabiliyor. Son adı yayımlandıktan
+                // sonra tekrar kontrol et ve numarayı uzantının önüne al.
+                val publishedName = contentResolver.query(
+                    uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+                if (!publishedName.isNullOrBlank()) {
+                    val misplaced = Regex("^(.*?)(\\.[^.]+)\\((\\d+)\\)$").matchEntire(publishedName)
+                    if (misplaced != null) {
+                        val base = misplaced.groupValues[1]
+                        val extension = misplaced.groupValues[2]
+                        var suffix = misplaced.groupValues[3].toIntOrNull() ?: 1
+                        val allNames = mutableSetOf<String>()
+                        contentResolver.query(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                            null, null, null
+                        )?.use { cursor ->
+                            while (cursor.moveToNext()) {
+                                val name = cursor.getString(0)
+                                if (!name.isNullOrBlank() && !name.equals(publishedName, ignoreCase = true)) {
+                                    allNames.add(name.lowercase(Locale.ROOT))
+                                }
+                            }
+                        }
+                        var correctedName = "$base($suffix)$extension"
+                        while (correctedName.lowercase(Locale.ROOT) in allNames) {
+                            suffix++
+                            correctedName = "$base($suffix)$extension"
+                        }
+                        val renamed = contentResolver.update(
+                            uri,
+                            ContentValues().apply {
+                                put(MediaStore.MediaColumns.DISPLAY_NAME, correctedName)
+                            },
+                            null, null
+                        )
+                        if (renamed <= 0) {
+                            throw IllegalStateException("Dosya adı uzantı korunarak düzeltilemedi.")
+                        }
+                    }
+                }
             } catch (e: Exception) {
                 contentResolver.delete(uri, null, null)
                 throw e
