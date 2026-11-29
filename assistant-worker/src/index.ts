@@ -308,13 +308,25 @@ async function createEditedAttachment(env: Env, provider: Provider, instruction:
     const plan = JSON.parse(cleanPlan) as PdfEditPlan;
     return editPdf(source, instruction, plan);
   }
-  if (!["txt", "csv", "md", "json", "xml", "html", "htm", "docx", "xlsx"].includes(ext)) {
+  if (!["txt", "csv", "md", "json", "xml", "html", "htm", "docx", "xlsx", "pptx"].includes(ext)) {
     throw new Error("Bu dosya türünde düzenleme motoru henüz etkin değil. Dosya analiz edilebilir; gerçek düzenleme için ilgili medya işleme motoru gereklidir.");
   }
   let sourceText = "";
   let zip: JSZip | null = null;
   let documentXml = "";
-  if (ext === "docx") {
+  if (ext === "pptx") {
+    zip = await JSZip.loadAsync(source.bytes);
+    const slideFiles = Object.keys(zip.files).filter(k => /^ppt\\/slides\\/slide\\d+\\.xml$/.test(k))
+      .sort((a,b) => Number(a.match(/slide(\\d+)/)?.[1] || 0) - Number(b.match(/slide(\\d+)/)?.[1] || 0));
+    if (!slideFiles.length) throw new Error("PowerPoint sunumunda düzenlenebilir slayt bulunamadı.");
+    const slideTexts: string[] = [];
+    for (const slideFile of slideFiles) {
+      const xml = await zip.file(slideFile)!.async("text");
+      const text = [...xml.matchAll(/<a:t(?:\\s[^>]*)?>([\\s\\S]*?)<\\/a:t>/g)].map(m => xmlDecode(m[1])).join(" ");
+      slideTexts.push("### " + slideFile + "\\n" + text);
+    }
+    sourceText = slideTexts.join("\\n");
+  } else if (ext === "docx") {
     zip = await JSZip.loadAsync(source.bytes);
     documentXml = await zip.file("word/document.xml")?.async("text") || "";
     if (!documentXml) throw new Error("Word belgesinin ana içerik bölümü okunamadı.");
@@ -385,7 +397,7 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
     return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: bytesToBase64(out), summary: appendPlan.summary || `${count} yeni satır Excel dosyasına eklendi.` };
   }
 
-  const prompt = `Kullanıcı bir dosyanın mevcut içeriğinde değişiklik istiyor. YALNIZCA açıkça istenen değişiklikleri belirle. Belgenin tamamını yeniden yazma. Dosyada bulunmayan metni uydurma. Çıktı yalnızca geçerli JSON olsun: {"changes":[{"find":"dosyada bulunan kısa metin","replace":"yeni metin"}],"removeParagraphs":["tamamen silinecek paragrafın metni"],"appendParagraphs":["belgenin sonuna eklenecek paragraf"],"summary":"yapılan işlem"}. Word dosyalarında paragraf silme ve yeni paragraf ekleme istenmişse removeParagraphs veya appendParagraphs alanlarını kullan. Kullanıcı özetini yaz, özet ekle, en alta yaz, sonuna ekle veya benzeri bir talimat verirse belgenin tamamını kaynak alarak özeti kendin oluştur ve mutlaka appendParagraphs dizisine koy; bunu yalnızca summary alanına yazmak yeterli değildir. Birden fazla paragraf gerekiyorsa her paragrafı ayrı dizi elemanı yap. removeParagraphs için belgedeki paragraf metnini aynen kullan. Diğer dosya türlerinde yalnızca changes kullan. Değişiklik gerekmiyorsa ilgili dizileri boş bırak. find değeri dosya içeriğinde aynen bulunmalı.\\nKullanıcı talimatı: ${instruction}\\nDosya içeriği:\\n${sourceText.slice(0, 45000)}`;
+  const prompt = `Kullanıcı bir dosyanın mevcut içeriğinde değişiklik istiyor. YALNIZCA açıkça istenen değişiklikleri belirle. Belgenin tamamını yeniden yazma. Dosyada bulunmayan metni uydurma. Çıktı yalnızca geçerli JSON olsun: {"changes":[{"find":"dosyada bulunan kısa metin","replace":"yeni metin"}],"removeParagraphs":["tamamen silinecek paragrafın metni"],"appendParagraphs":["belgenin sonuna eklenecek paragraf"],"removeText":["PowerPoint slaydından silinecek metin"],"appendText":["PowerPoint sunumunun son slaydına eklenecek metin kutusu"],"summary":"yapılan işlem"}. Word dosyalarında paragraf silme ve yeni paragraf ekleme istenmişse removeParagraphs veya appendParagraphs alanlarını kullan. PowerPoint dosyalarında slayt metni silmek için removeText, mevcut metni değiştirmek için changes, son slayta metin kutusu eklemek için appendText kullan. Kullanıcı özetini yaz, özet ekle, en alta yaz, sonuna ekle veya benzeri bir talimat verirse belgenin tamamını kaynak alarak özeti kendin oluştur ve mutlaka appendParagraphs dizisine koy; bunu yalnızca summary alanına yazmak yeterli değildir. Birden fazla paragraf gerekiyorsa her paragrafı ayrı dizi elemanı yap. removeParagraphs için belgedeki paragraf metnini aynen kullan. Diğer dosya türlerinde yalnızca changes kullan. Değişiklik gerekmiyorsa ilgili dizileri boş bırak. find değeri dosya içeriğinde aynen bulunmalı.\\nKullanıcı talimatı: ${instruction}\\nDosya içeriği:\\n${sourceText.slice(0, 45000)}`;
   const raw = await callProvider(env, provider, prompt);
   const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
   const plan = JSON.parse(clean) as { changes?: EditChange[]; summary?: string };
@@ -408,6 +420,55 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
       : [];
     if (!paragraphs.length) throw new Error("Belge özeti oluşturulamadı; dosyaya eksik işlem uygulanmadı.");
     docxPlan.appendParagraphs = paragraphs;
+  }
+  if (ext === "pptx" && zip) {
+    const pptxPlan = plan as any;
+    const slideFiles = Object.keys(zip.files).filter(k => /^ppt\\/slides\\/slide\\d+\\.xml$/.test(k))
+      .sort((a,b) => Number(a.match(/slide(\\d+)/)?.[1] || 0) - Number(b.match(/slide(\\d+)/)?.[1] || 0));
+    let applied = 0;
+    const replacements = Array.isArray(plan.changes) ? plan.changes.slice(0,100) : [];
+    const removals = Array.isArray(pptxPlan.removeText) ? pptxPlan.removeText.filter((v: unknown) => typeof v === "string" && v.trim()).slice(0,50) : [];
+    for (const slideFile of slideFiles) {
+      let xml = await zip.file(slideFile)!.async("text");
+      for (const target of removals) {
+        const escapedTarget = target.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  const changes = Array.isArray(plan.changes) ? plan.changes.slice(0, 100) : [];");
+        const paragraphRe = new RegExp("<a:p(?:\\\\s[^>]*)?>[\\\\s\\\\S]*?<\\\\/a:p>", "g");
+        xml = xml.replace(paragraphRe, paragraph => {
+          const paragraphText = [...paragraph.matchAll(/<a:t(?:\\s[^>]*)?>([\\s\\S]*?)<\\/a:t>/g)].map(m => xmlDecode(m[1])).join("");
+          if (paragraphText.trim() === target.trim()) { applied++; return ""; }
+          return paragraph;
+        });
+      }
+      for (const change of replacements) {
+        if (!change?.find || typeof change.replace !== "string") continue;
+        const encodedFind = xmlEncode(change.find);
+        if (xml.includes(encodedFind)) {
+          xml = xml.replace(encodedFind, xmlEncode(change.replace));
+          applied++;
+        }
+      }
+      zip.file(slideFile, xml);
+    }
+    const additions = Array.isArray(pptxPlan.appendText) ? pptxPlan.appendText.filter((v: unknown) => typeof v === "string" && v.trim()).slice(0,20) : [];
+    if (additions.length) {
+      const slideFile = slideFiles[slideFiles.length - 1];
+      let xml = await zip.file(slideFile)!.async("text");
+      const ids = [...xml.matchAll(/<p:cNvPr\\s+id="(\\d+)"/g)].map(m => Number(m[1])).filter(Number.isFinite);
+      let nextId = Math.max(1, ...ids) + 1;
+      const boxes = additions.map((value: string, index: number) => {
+        const id = nextId++;
+        const y = 5200000 + index * 420000;
+        return '<p:sp><p:nvSpPr><p:cNvPr id="' + id + '" name="VT AI Metin ' + id + '"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="' + y + '"/><a:ext cx="7315200" cy="360000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="ctr"/><a:lstStyle/><a:p><a:r><a:rPr lang="tr-TR" sz="1800"/><a:t>' + xmlEncode(value) + '</a:t></a:r><a:endParaRPr lang="tr-TR"/></a:p></p:txBody></p:sp>';
+      }).join("");
+      if (!xml.includes("</p:spTree>")) throw new Error("Son slayta metin kutusu eklenemedi; slayt yapısı tanınmadı.");
+      xml = xml.replace("</p:spTree>", boxes + "</p:spTree>");
+      zip.file(slideFile, xml);
+      applied += additions.length;
+    }
+    if (!applied) throw new Error("PowerPoint sunumunda uygulanabilir bir metin değişikliği bulunamadı; orijinal dosya korundu.");
+    const out = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+    if (!out.byteLength) throw new Error("PowerPoint oluşturma motoru boş dosya verisi üretti.");
+    return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", data: bytesToBase64(out), summary: plan.summary || "İstenen metin değişiklikleri PowerPoint sunumuna uygulandı." };
   }
   const changes = Array.isArray(plan.changes) ? plan.changes.slice(0, 100) : [];
   const docxHasOperations = ext === "docx" && (Array.isArray((plan as any).appendParagraphs) && (plan as any).appendParagraphs.some((v: unknown) => typeof v === "string" && v.trim()) || Array.isArray((plan as any).removeParagraphs) && (plan as any).removeParagraphs.some((v: unknown) => typeof v === "string" && v.trim()));
