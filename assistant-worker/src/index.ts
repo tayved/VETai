@@ -119,6 +119,15 @@ async function callProvider(env: Env, provider: Provider, message: string, media
 
 
 
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
 type IncomingFile = { name?: string; mimeType?: string; size?: number; data?: string };
 type OriginalAttachment = { name: string; mimeType: string; bytes: Uint8Array; ext: string };
 async function extractAttachments(files: IncomingFile[]): Promise<{ text: string; media: { mimeType: string; data: string }[]; originals: OriginalAttachment[] }> {
@@ -237,7 +246,7 @@ async function editPdf(source: OriginalAttachment, instruction: string, plan: Pd
   if (!changed) throw new Error("PDF için uygulanabilir bir sayfa işlemi belirlenemedi. Sayfa silme, döndürme, boş sayfa ekleme veya sayfaya metin ekleme komutlarını açıkça belirtin. Mevcut PDF metnini yerinde değiştirme bu sürümde desteklenmiyor.");
   if (pdf.getPageCount() === 0) throw new Error("PDF en az bir sayfa içermelidir.");
   const out = await pdf.save();
-  return { filename: source.name, mimeType: "application/pdf", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: plan.summary || `PDF üzerinde sayfa işlemi uygulandı. Başlangıç sayfa sayısı: ${initialCount}, sonuç: ${pdf.getPageCount()}.` };
+  return { filename: source.name, mimeType: "application/pdf", data: bytesToBase64(out), summary: plan.summary || `PDF üzerinde sayfa işlemi uygulandı. Başlangıç sayfa sayısı: ${initialCount}, sonuç: ${pdf.getPageCount()}.` };
 }
 function xmlDecode(value: string): string {
   return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
@@ -322,7 +331,7 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
     const appendAt = range.e.r + 1;
     XLSX.utils.sheet_add_aoa(targetSheet, targetRows, { origin: { r: appendAt, c: range.s.c } });
     const out = XLSX.write(book, { type: "array", bookType: "xlsx", cellStyles: true }) as Uint8Array;
-    return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: appendPlan.summary || `${count} yeni satır Excel dosyasına eklendi.` };
+    return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: bytesToBase64(out), summary: appendPlan.summary || `${count} yeni satır Excel dosyasına eklendi.` };
   }
 
   const prompt = `Kullanıcı bir dosyanın mevcut içeriğinde değişiklik istiyor. YALNIZCA açıkça istenen değişiklikleri belirle. Belgenin tamamını yeniden yazma. Dosyada bulunmayan metni uydurma. Çıktı yalnızca geçerli JSON olsun: {"changes":[{"find":"dosyada birebir bulunan kısa metin","replace":"yeni metin"}],"summary":"yapılan işlem"}. Değişiklik gerekmiyorsa changes boş olsun. find değeri dosya içeriğinde aynen bulunmalı.\\nKullanıcı talimatı: ${instruction}\\nDosya içeriği:\\n${sourceText.slice(0, 45000)}`;
@@ -389,7 +398,7 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
     if (applied === 0) throw new Error("AI'nin bulduğu metin Word belgesindeki paragraf metniyle eşleşmedi. Metin farklı paragraflara bölünmüş olabilir; orijinal dosya değiştirilmedi.");
     zip.file("word/document.xml", paragraphs);
     const out = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
-    return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: plan.summary || "İstenen değişiklikler orijinal Word belgesine uygulandı." };
+    return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", data: bytesToBase64(out), summary: plan.summary || "İstenen değişiklikler orijinal Word belgesine uygulandı." };
   }
   if (ext === "xlsx") {
     const book = XLSX.read(source.bytes, { type: "array", cellStyles: true });
@@ -410,7 +419,7 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
     }
     if (!changed) throw new Error("İstenen metin Excel çalışma sayfalarında bulunamadı; orijinal dosya değiştirilmedi.");
     const out = XLSX.write(book, { type: "array", bookType: "xlsx", cellStyles: true }) as Uint8Array;
-    return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: plan.summary || "İstenen değişiklikler orijinal Excel çalışma kitabına uygulandı." };
+    return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: bytesToBase64(out), summary: plan.summary || "İstenen değişiklikler orijinal Excel çalışma kitabına uygulandı." };
   }
   let updated = sourceText;
   for (const change of changes) {
@@ -419,7 +428,7 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
   }
   if (updated === sourceText) throw new Error("İstenen metin dosyada bulunamadı; orijinal dosya değiştirilmedi.");
   const out = new TextEncoder().encode(updated);
-  return { filename: source.name, mimeType: source.mimeType || "text/plain", data: btoa(Array.from(out, b => String.fromCharCode(b)).join("")), summary: plan.summary || "İstenen değişiklikler uygulandı." };
+  return { filename: source.name, mimeType: source.mimeType || "text/plain", data: bytesToBase64(out), summary: plan.summary || "İstenen değişiklikler uygulandı." };
 }
 
 type ManagedProfile = { id?: string; name?: string; endpoint?: string; model?: string; apiKey?: string };
