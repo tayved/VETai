@@ -161,24 +161,85 @@ class ArchiveActivity : AppCompatActivity() {
                     else openFile(file)
                 }
                 setOnLongClickListener {
-                    if (file.isFile) {
-                        selectionMode = true
-                        selectedFiles.add(file.absolutePath)
-                        render(query)
-                    } else showEntryActions(file)
+                    val clip = android.content.ClipData.newPlainText("VT AI arşiv öğesi", file.absolutePath)
+                    val shadow = android.view.View.DragShadowBuilder(this)
+                    if (android.os.Build.VERSION.SDK_INT >= 24) {
+                        startDragAndDrop(clip, shadow, file, 0)
+                    } else {
+                        startDrag(clip, shadow, file, 0)
+                    }
                     true
                 }
+            }
+            val titleRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
             val title = TextView(this).apply {
                 text = if (file.isDirectory) "📁  ${file.name}" else "${if (selectedFiles.contains(file.absolutePath)) "☑" else "□"}  ${icon(file.name)}  ${file.name}"
                 textSize = 15f; setTextColor(0xff263449.toInt())
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             }
+            val menu = actionText("⋮") { showEntryActions(file) }
+            titleRow.addView(title)
+            titleRow.addView(menu, LinearLayout.LayoutParams(dp(42), dp(36)))
             val detail = TextView(this).apply {
-                text = if (file.isDirectory) "${file.listFiles()?.size ?: 0} öğe  •  Açmak için dokun" else
-                    "${android.text.format.Formatter.formatShortFileSize(this@ArchiveActivity, file.length())}  •  ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale("tr", "TR")).format(Date(file.lastModified()))}\nAçmak için dokun • İşlemler için basılı tut"
+                text = if (file.isDirectory) "${file.listFiles()?.size ?: 0} öğe  • Açmak veya içine bırakmak için dokun" else
+                    "${android.text.format.Formatter.formatShortFileSize(this@ArchiveActivity, file.length())}  •  ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale("tr", "TR")).format(Date(file.lastModified()))}\nAçmak için dokun • Taşımak için basılı tutup klasöre sürükle"
                 textSize = 11f; setTextColor(0xff778196.toInt()); setPadding(0, dp(5), 0, 0)
             }
-            row.addView(title); row.addView(detail)
+            row.addView(titleRow); row.addView(detail)
+            row.setOnDragListener { target, event ->
+                when (event.action) {
+                    android.view.DragEvent.ACTION_DRAG_STARTED -> event.localState is File && file.isDirectory
+                    android.view.DragEvent.ACTION_DRAG_ENTERED -> {
+                        if (file.isDirectory) {
+                            target.background = android.graphics.drawable.GradientDrawable().apply {
+                                setColor(0xffe5efff.toInt()); cornerRadius = dp(14).toFloat()
+                                setStroke(dp(2), 0xff4b83c5.toInt())
+                            }
+                        }
+                        true
+                    }
+                    android.view.DragEvent.ACTION_DRAG_EXITED -> {
+                        target.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(android.graphics.Color.WHITE); cornerRadius = dp(14).toFloat()
+                        }
+                        true
+                    }
+                    android.view.DragEvent.ACTION_DROP -> {
+                        val source = event.localState as? File
+                        target.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(android.graphics.Color.WHITE); cornerRadius = dp(14).toFloat()
+                        }
+                        if (source == null || !source.exists() || !file.isDirectory) {
+                            toast("Bu klasöre bırakılamıyor.")
+                        } else {
+                            val sourcePath = source.canonicalPath
+                            val destinationPath = file.canonicalPath
+                            if (sourcePath == destinationPath || (source.isDirectory && destinationPath.startsWith(sourcePath + File.separator))) {
+                                toast("Bir klasör kendi içine taşınamaz.")
+                            } else {
+                                val destination = File(file, source.name)
+                                if (destination.exists()) toast("Bu klasörde aynı isimde bir öğe zaten var.")
+                                else if (moveEntry(source, destination)) {
+                                    selectedFiles.remove(source.absolutePath)
+                                    toast("${source.name} klasöre taşındı.")
+                                    refresh()
+                                } else toast("Taşıma işlemi tamamlanamadı.")
+                            }
+                        }
+                        true
+                    }
+                    android.view.DragEvent.ACTION_DRAG_ENDED -> {
+                        target.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(android.graphics.Color.WHITE); cornerRadius = dp(14).toFloat()
+                        }
+                        true
+                    }
+                    else -> true
+                }
+            }
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
     }
