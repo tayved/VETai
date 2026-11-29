@@ -74,9 +74,10 @@ function generateExcelXML(sheets: { name: string; data: string[][] }[]): string 
 }
 
 function generateWordHTML(title: string, paragraphs: string[]): string {
-  const body = paragraphs
-    .map((p) => `<p style="margin-bottom:12pt;">${p.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`)
-    .join("\n");
+  const safeTitle = escapeXml(title);
+  const body = (Array.isArray(paragraphs) ? paragraphs : [])
+    .map((paragraph) => `<p style="margin-bottom:12pt;">${escapeXml(paragraph)}</p>`)
+    .join("\\n");
 
   return `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -84,25 +85,26 @@ function generateWordHTML(title: string, paragraphs: string[]): string {
       xmlns="http://www.w3.org/TR/REC-html40">
 <head>
   <meta charset="utf-8">
-  <title>${title}</title>
+  <title>${safeTitle}</title>
 </head>
 <body>
-  <h1>${title}</h1>
+  <h1>${safeTitle}</h1>
   ${body}
 </body>
 </html>`;
 }
 
 function generateHTMLReport(title: string, sections: { heading: string; content: string }[]): string {
-  const sectionsHTML = sections
-    .map((s) => `<section><h2>${s.heading}</h2><div>${s.content}</div></section>`)
-    .join("\n");
+  const safeTitle = escapeXml(title);
+  const sectionsHTML = (Array.isArray(sections) ? sections : [])
+    .map((section) => `<section><h2>${escapeXml(section.heading)}</h2><div>${section.content}</div></section>`)
+    .join("\\n");
 
   return `<!DOCTYPE html>
 <html lang="tr">
 <head>
   <meta charset="utf-8">
-  <title>${title}</title>
+  <title>${safeTitle}</title>
   <style>
     body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; }
     h1 { color: #F38020; }
@@ -110,7 +112,7 @@ function generateHTMLReport(title: string, sections: { heading: string; content:
   </style>
 </head>
 <body>
-  <h1>${title}</h1>
+  <h1>${safeTitle}</h1>
   ${sectionsHTML}
 </body>
 </html>`;
