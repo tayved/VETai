@@ -49,7 +49,7 @@ jobs:
         run: |
           if [ -n "$RELEASE_TAG" ] && [ -n "$ASSET_NAME" ]; then
             gh release download "$RELEASE_TAG" --repo tayved/VETai --pattern "$ASSET_NAME" --dir .
-            mv "$ASSET_NAME" project.zip
+            if [ "$ASSET_NAME" != "project.zip" ]; then mv "$ASSET_NAME" project.zip; fi
             gh release delete "$RELEASE_TAG" --repo tayved/VETai --cleanup-tag --yes
           else
             if [ -z "$SOURCE_URL" ]; then
