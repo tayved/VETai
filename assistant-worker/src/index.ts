@@ -676,9 +676,11 @@ async function startGitHubBuild(env: Env, files: OriginalAttachment[], target: "
     if (!safeName || safeName.split("/").some(part => part === "..") || safeName.includes("\0")) throw new Error("Güvenli olmayan dosya yolu: " + file.name);
     total += file.bytes.byteLength;
     if (total > 30 * 1024 * 1024) throw new Error("Proje dosyalarının toplam boyutu 30 MB sınırını aşıyor.");
-    zip.file(safeName, file.bytes);
+    if (!(files.length === 1 && file.ext === "zip")) zip.file(safeName, file.bytes);
   }
-  const archive = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
+  const archive = files.length === 1 && files[0].ext === "zip"
+    ? files[0].bytes
+    : await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
   if (archive.byteLength > 40 * 1024 * 1024) throw new Error("Sıkıştırılmış proje 40 MB sınırını aşıyor.");
   const tag = "vtai-build-" + Date.now().toString(36) + "-" + crypto.randomUUID().slice(0, 8);
   const releaseResponse = await githubApi(env, "/repos/tayved/VETai/releases", {
