@@ -16,7 +16,7 @@ import org.json.JSONObject
 object ReminderStore {
     private const val PREFS = "vt_ai_reminders"
     private const val KEY = "items"
-    private const val CHANNEL = "vt_ai_reminders_silent_v3"
+    private const val CHANNEL = "vt_ai_alarm_music_silent_v4"
     private const val MUSIC_PREF = "music_uri"
     private const val VOLUME_PREF = "music_volume"
 
@@ -104,7 +104,7 @@ object ReminderStore {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             val alarmChannel = NotificationChannel(
-                CHANNEL, "VT AI Sesli Hatırlatıcılar", NotificationManager.IMPORTANCE_HIGH
+                CHANNEL, "VT AI müzikli alarmlar", NotificationManager.IMPORTANCE_LOW
             )
             // Bildirim kanalı sessiz: alarm sesini yalnızca seçilen müzik servisi çalar.
             alarmChannel.setSound(null, null)
@@ -166,7 +166,8 @@ class ReminderReceiver : BroadcastReceiver() {
         val id = intent.getIntExtra("id", 0)
         val message = intent.getStringExtra("message") ?: "Hatırlatma zamanı."
         ReminderStore.remove(context, id)
-        // Tek bildirim AlarmMusicService tarafından gösterilir; burada ikinci bir bildirim üretme.
+        ReminderStore.notify(context, 9401, message)
+        // Servis başlamasa bile bildirim görünür. Servis aynı ID ile bu bildirimi günceller.
         val serviceIntent = Intent(context, AlarmMusicService::class.java).apply {
             putExtra("message", message)
             putExtra("music_uri", ReminderStore.getMusicUri(context))
