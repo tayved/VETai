@@ -36,7 +36,7 @@ class ArchiveActivity : AppCompatActivity() {
         }
         search = EditText(this).apply {
             hint = "Dosyalarda ara"
-            singleLine = true
+            setSingleLine(true)
             setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
         }
         root.addView(search, LinearLayout.LayoutParams(-1, -2))
