@@ -6,10 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
@@ -17,9 +15,7 @@ import androidx.core.app.NotificationCompat
 
 class AlarmMusicService : Service() {
     private var player: MediaPlayer? = null
-    private var audioManager: AudioManager? = null
-    private var focusRequest: AudioFocusRequest? = null
-    private val channelId = "vt_ai_alarm_music_silent_v2"
+    private val channelId = "vt_ai_alarm_music_silent_v4"
     private val notificationId = 9401
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -34,32 +30,23 @@ class AlarmMusicService : Service() {
         val uriText = intent?.getStringExtra("music_uri")
         createChannel()
         startForeground(notificationId, buildNotification(message))
-        startPlayback(uriText?.takeIf { it.isNotBlank() }?.let(Uri::parse))
-        return START_NOT_STICKY
-    }
-
-    private fun startPlayback(selectedUri: Uri?) {
-        releasePlayer()
         try {
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-            requestAlarmAudioFocus(attrs)
+            releasePlayer()
             player = MediaPlayer().apply {
-                setAudioAttributes(attrs)
-                setWakeMode(this@AlarmMusicService, android.os.PowerManager.PARTIAL_WAKE_LOCK)
                 isLooping = true
-                val volume = ReminderStore.getVolume(this@AlarmMusicService).coerceIn(1, 100) / 100f
-                setVolume(volume, volume)
-                if (selectedUri != null) {
+                if (!uriText.isNullOrBlank()) {
+                    val selectedUri = Uri.parse(uriText)
+                    // İlk çalışan sürümdeki yöntem: sağlayıcının URI'sini doğrudan MediaPlayer'a ver.
                     if (selectedUri.scheme == "file" && !selectedUri.path.isNullOrBlank()) {
                         setDataSource(selectedUri.path!!)
                     } else {
                         setDataSource(this@AlarmMusicService, selectedUri)
                     }
                 } else {
-                    throw IllegalStateException("Kayıtlı alarm müziği bulunamadı. Alarm ayarlarından yeniden müzik seç.")
+                    val defaultAlarm = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        ?: throw IllegalStateException("Cihazda varsayılan alarm sesi bulunamadı.")
+                    setDataSource(this@AlarmMusicService, defaultAlarm)
                 }
                 setOnPreparedListener { mediaPlayer ->
                     try {
@@ -67,8 +54,8 @@ class AlarmMusicService : Service() {
                         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
                         manager.notify(notificationId, buildNotification("Seçtiğin müzik çalıyor."))
                     } catch (error: Exception) {
-                        stopMusic()
                         showPlaybackError(error)
+                        stopMusic()
                         stopSelf()
                     }
                 }
@@ -81,17 +68,17 @@ class AlarmMusicService : Service() {
                 prepareAsync()
             }
         } catch (error: Exception) {
-            if (selectedUri != null) showPlaybackError(error)
+            showPlaybackError(error)
             stopMusic()
             stopSelf()
         }
+        return START_NOT_STICKY
     }
 
     private fun showPlaybackError(error: Exception) {
         val detail = error.javaClass.simpleName + ": " + (error.message ?: "bilinmeyen hata")
         getSharedPreferences("vt_ai_reminders", MODE_PRIVATE).edit()
-            .putString("last_music_error", detail)
-            .apply()
+            .putString("last_music_error", detail).apply()
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(9403, NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
@@ -99,22 +86,6 @@ class AlarmMusicService : Service() {
             .setContentText(detail)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build())
-    }
-
-    private fun requestAlarmAudioFocus(attrs: AudioAttributes) {
-        audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                .setAudioAttributes(attrs)
-                .setAcceptsDelayedFocusGain(false)
-                .setOnAudioFocusChangeListener { }
-                .build()
-            focusRequest = request
-            audioManager?.requestAudioFocus(request)
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager?.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-        }
     }
 
     private fun createChannel() {
@@ -155,7 +126,10 @@ class AlarmMusicService : Service() {
             putExtra("message", message)
             putExtra("minutes", minutes)
         }
-        return PendingIntent.getBroadcast(this, 9500 + minutes, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return PendingIntent.getBroadcast(
+            this, 9500 + minutes, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun releasePlayer() {
@@ -166,13 +140,6 @@ class AlarmMusicService : Service() {
 
     private fun stopMusic() {
         releasePlayer()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager?.abandonAudioFocus(null)
-        }
-        focusRequest = null
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
@@ -181,5 +148,7 @@ class AlarmMusicService : Service() {
         super.onDestroy()
     }
 
-    companion object { const val ACTION_STOP = "com.aihub.app.STOP_ALARM_MUSIC" }
+    companion object {
+        const val ACTION_STOP = "com.aihub.app.STOP_ALARM_MUSIC"
+    }
 }
