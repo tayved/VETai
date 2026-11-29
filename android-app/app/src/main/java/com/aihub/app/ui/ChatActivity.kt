@@ -714,9 +714,9 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val options = JSONObject()
 
         if (isPdf) {
-            val pageText = Regex("""sayfa(?:ları|ları|larını|lar|sı|yı)?\\s*[:#]?\\s*([0-9][0-9,\\sve-]*)""")
+            val pageText = Regex("""sayfa(?:ları|larını|lar|sı|yı)?\s*[:#]?\s*([0-9][0-9,\sve-]*)""")
                 .find(m)?.groupValues?.getOrNull(1).orEmpty()
-            val pages = Regex("""\\d+""").findAll(pageText).mapNotNull { it.value.toIntOrNull() }
+            val pages = Regex("""\d+""").findAll(pageText).mapNotNull { it.value.toIntOrNull() }
                 .filter { it > 0 }.distinct().toList()
             when {
                 listOf("metnini çıkar", "metni çıkar", "metnini oku", "içeriğini oku", "pdf'yi oku", "pdf yi oku").any { m.contains(it) } ->
@@ -745,7 +745,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (listOf("pdf yap", "pdf'ye dönüştür", "pdf ye dönüştür", "pdf olarak kaydet").any { m.contains(it) }) {
                 return "convert_office_pdf" to options
             }
-            val replacement = Regex("""["“](.+?)["”]\\s*(?:metnini\\s*)?["“](.*?)["”]\\s*ile\\s*değiştir""")
+            val replacement = Regex("""["“](.+?)["”]\s*(?:metnini\s*)?["“](.*?)["”]\s*ile\s*değiştir""")
                 .find(message)
             if (replacement != null) {
                 options.put("find", replacement.groupValues[1])
