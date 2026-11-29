@@ -125,7 +125,7 @@ async def process_file(
         "probe_media", "extract_audio", "convert_audio_video", "trim_media", "adjust_volume",
         "resize_image", "convert_image", "rotate_image", "ocr_image",
         "convert_office_pdf", "replace_office_text",
-        "extract_pdf_text", "rotate_pdf", "remove_pdf_pages", "extract_pdf_pages"
+        "extract_pdf_text", "extract_office_text", "rotate_pdf", "remove_pdf_pages", "extract_pdf_pages"
     }
     if operation not in allowed:
         raise HTTPException(400, f"Desteklenmeyen işlem: {operation}")
