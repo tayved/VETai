@@ -413,16 +413,15 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
       .map((v: string) => '<w:p><w:r><w:t xml:space="preserve">' + xmlEncode(v) + '</w:t></w:r></w:p>').join("");
     if (additions) {
       if (!workingXml.includes("</w:body>")) throw new Error("Word belgesinin gövde alanı bulunamadı.");
-      // Word şemasında sectPr gövdenin son çocuğu olmalıdır; yeni paragrafları onun önüne ekle.
+      // sectPr Word gövdesinin son çocuğu olmalıdır; yeni paragrafları onun önüne koy.
       if (/<w:sectPr(?:\s[^>]*)?>/.test(workingXml)) {
-        workingXml = workingXml.replace(/<w:sectPr(?:\s[^>]*)?>/, additions + "      if (!workingXml.includes("</w:body>")) throw new Error("Word belgesinin gövde alanı bulunamadı.");
-      workingXml = workingXml.replace("</w:body>", additions + "</w:body>");");
+        workingXml = workingXml.replace(/<w:sectPr(?:\s[^>]*)?>/, additions + "$&");
       } else {
         workingXml = workingXml.replace("</w:body>", additions + "</w:body>");
       }
       applied += docxPlan.appendParagraphs.filter((v: unknown) => typeof v === "string" && v.trim()).length;
     }
-    const paragraphs = workingXml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
+    const paragraphs = workingXml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
       let joined = [...paragraph.matchAll(/<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g)]
         .map(t => xmlDecode(t[2])).join("");
       if (!joined) return paragraph;
