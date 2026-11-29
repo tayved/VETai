@@ -268,6 +268,12 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     appendToChat("\n")
                 } else {
                     addChatBubble("$info\n$answer", false)
+                    if (result.optString("routing") == "code-fix-preview") {
+                        val fixPlan = result.optJSONObject("fixPlan")
+                        if (fixPlan != null && (fixPlan.optJSONArray("changes")?.length() ?: 0) > 0) {
+                            showCodeFixApproval(outgoingAttachments, fixPlan)
+                        }
+                    }
                     val sources = result.optJSONArray("sources")
                     if (sources != null && sources.length() > 0) {
                         appendToChat("\nKaynaklar:\n")
@@ -289,6 +295,49 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
 
 
+
+    private fun showCodeFixApproval(attachments: JSONArray, fixPlan: JSONObject) {
+        val changes = fixPlan.optJSONArray("changes") ?: JSONArray()
+        val summary = buildString {
+            append(fixPlan.optString("summary", "Kod düzeltmeleri hazırlandı."))
+            append("\\n\\nDeğiştirilecek dosyalar:")
+            for (i in 0 until changes.length()) {
+                val item = changes.optJSONObject(i) ?: continue
+                append("\\n• ").append(item.optString("path"))
+                val reason = item.optString("reason")
+                if (reason.isNotBlank()) append(" — ").append(reason)
+            }
+            append("\\n\\nOrijinal dosyalar korunacak. Onay verirsen düzeltilmiş proje ayrı bir ZIP olarak oluşturulacak.")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Düzeltmeleri uygulayalım mı?")
+            .setMessage(summary)
+            .setNegativeButton("İptal", null)
+            .setPositiveButton("Onayla ve ZIP oluştur") { _, _ ->
+                binding.btnSend.isEnabled = false
+                binding.progressBar.visibility = View.VISIBLE
+                lifecycleScope.launch {
+                    try {
+                        val result = ApiClient.applyCodeFixes(attachments, fixPlan)
+                        addChatBubble("VT AI — DÜZELTİLMİŞ PROJE HAZIR\\n" + result.optString("answer"), false)
+                        val files = result.optJSONArray("files") ?: JSONArray()
+                        for (i in 0 until files.length()) {
+                            val file = files.optJSONObject(i) ?: continue
+                            val filename = file.optString("filename", "VT-AI-duzeltilmis-proje.zip")
+                            val mime = file.optString("mimeType", "application/zip")
+                            val data = file.optString("data")
+                            if (data.isNotBlank()) appendDownloadCard(filename, mime, data)
+                        }
+                    } catch (e: Exception) {
+                        appendToChat("Kod düzeltmeleri uygulanamadı: ${e.localizedMessage ?: "Bilinmeyen hata"}\\n\\n")
+                    } finally {
+                        binding.btnSend.isEnabled = true
+                        binding.progressBar.visibility = View.GONE
+                    }
+                }
+            }
+            .show()
+    }
 
     private fun showAlarmSettings() {
         val options = arrayOf("Müzik seç", "Alarm ses seviyesini ayarla")
