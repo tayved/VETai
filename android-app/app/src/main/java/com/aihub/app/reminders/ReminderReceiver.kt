@@ -17,6 +17,7 @@ object ReminderStore {
     private const val KEY = "items"
     private const val CHANNEL = "vt_ai_reminders"
     private const val MUSIC_PREF = "music_uri"
+    private const val VOLUME_PREF = "music_volume"
 
     private fun preferences(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -36,6 +37,8 @@ object ReminderStore {
 
     fun setMusicUri(context: Context, uri: String?) { preferences(context).edit().putString(MUSIC_PREF, uri).apply() }
     fun getMusicUri(context: Context): String? = preferences(context).getString(MUSIC_PREF, null)
+    fun setVolume(context: Context, volume: Int) { preferences(context).edit().putInt(VOLUME_PREF, volume.coerceIn(0, 100)).apply() }
+    fun getVolume(context: Context): Int = preferences(context).getInt(VOLUME_PREF, 80)
 
     fun add(context: Context, atMillis: Long, message: String): Int {
         val id = (System.currentTimeMillis() and 0x7fffffff).toInt()
@@ -88,6 +91,16 @@ object ReminderStore {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_SNOOZE) {
+            val oldId = intent.getIntExtra("id", 0)
+            val message = intent.getStringExtra("message") ?: "Hatırlatma zamanı."
+            val minutes = intent.getIntExtra("minutes", 5).coerceIn(1, 60)
+            ReminderStore.add(context, System.currentTimeMillis() + minutes * 60_000L, message)
+            context.stopService(Intent(context, AlarmMusicService::class.java))
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(oldId)
+            return
+        }
         val id = intent.getIntExtra("id", 0)
         val message = intent.getStringExtra("message") ?: "Hatırlatma zamanı."
         ReminderStore.remove(context, id)
@@ -101,6 +114,7 @@ class ReminderReceiver : BroadcastReceiver() {
             else context.startService(serviceIntent)
         } catch (_: Exception) { }
     }
+    companion object { const val ACTION_SNOOZE = "com.aihub.app.SNOOZE_REMINDER" }
 }
 
 class ReminderBootReceiver : BroadcastReceiver() {
