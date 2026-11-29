@@ -651,6 +651,73 @@ Yalnızca dosyanın TAM ve çalışır kaynak kodunu döndür. Markdown kod çit
   throw new Error("Kod dosyası oluşturulamadı. " + errors.join(" | "));
 }
 
+async function githubApi(env: Env, path: string, init: RequestInit = {}): Promise<Response> {
+  if (!env.GITHUB_ACTIONS_TOKEN) throw new Error("GitHub bağlantısı yapılandırılmamış.");
+  return fetch("https://api.github.com" + path, {
+    ...init,
+    headers: {
+      "Authorization": "Bearer " + env.GITHUB_ACTIONS_TOKEN,
+      "Accept": "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "VT-AI",
+      ...(init.headers || {}),
+    },
+    signal: AbortSignal.timeout(30000),
+  });
+}
+
+async function startGitHubBuild(env: Env, files: OriginalAttachment[], target: "apk" | "exe"): Promise<{ workflowUrl: string; tag: string }> {
+  if (!env.GITHUB_ACTIONS_TOKEN) throw new Error("GitHub derleme bağlantısı yapılandırılmamış. Worker secret GITHUB_ACTIONS_TOKEN eksik.");
+  if (!files.length) throw new Error("Derlenecek proje dosyası eklenmemiş.");
+  const zip = new JSZip();
+  let total = 0;
+  for (const file of files) {
+    const safeName = file.name.replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!safeName || safeName.split("/").some(part => part === "..") || safeName.includes("\0")) throw new Error("Güvenli olmayan dosya yolu: " + file.name);
+    total += file.bytes.byteLength;
+    if (total > 30 * 1024 * 1024) throw new Error("Proje dosyalarının toplam boyutu 30 MB sınırını aşıyor.");
+    zip.file(safeName, file.bytes);
+  }
+  const archive = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
+  if (archive.byteLength > 40 * 1024 * 1024) throw new Error("Sıkıştırılmış proje 40 MB sınırını aşıyor.");
+  const tag = "vtai-build-" + Date.now().toString(36) + "-" + crypto.randomUUID().slice(0, 8);
+  const releaseResponse = await githubApi(env, "/repos/tayved/VETai/releases", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tag_name: tag, name: "Temporary VT AI build " + tag, draft: true, prerelease: true }),
+  });
+  const releaseData: any = await releaseResponse.json().catch(() => ({}));
+  if (!releaseResponse.ok || !releaseData.id || !releaseData.upload_url) {
+    throw new Error("GitHub geçici proje alanı oluşturulamadı (HTTP " + releaseResponse.status + "): " + JSON.stringify(releaseData).slice(0, 400));
+  }
+  try {
+    const uploadUrl = String(releaseData.upload_url).replace(/\{\?name,label\}$/, "") + "?name=project.zip";
+    const upload = await fetch(uploadUrl, {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + env.GITHUB_ACTIONS_TOKEN,
+        "Accept": "application/vnd.github+json",
+        "Content-Type": "application/zip",
+        "User-Agent": "VT-AI",
+      },
+      body: archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength) as ArrayBuffer,
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!upload.ok) throw new Error("Proje arşivi GitHub'a yüklenemedi (HTTP " + upload.status + "): " + (await upload.text()).slice(0, 400));
+    const dispatch = await githubApi(env, "/repos/tayved/VETai/actions/workflows/build-user-project.yml/dispatches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "main", inputs: { target, release_tag: tag, asset_name: "project.zip" } }),
+    });
+    if (dispatch.status !== 204) throw new Error("GitHub derleme işi başlatılamadı (HTTP " + dispatch.status + "): " + (await dispatch.text()).slice(0, 400));
+    return { workflowUrl: "https://github.com/tayved/VETai/actions/workflows/build-user-project.yml", tag };
+  } catch (error) {
+    await githubApi(env, "/repos/tayved/VETai/releases/" + releaseData.id, { method: "DELETE" }).catch(() => {});
+    await githubApi(env, "/repos/tayved/VETai/git/refs/tags/" + tag, { method: "DELETE" }).catch(() => {});
+    throw error;
+  }
+}
+
 async function callManaged(profile: ManagedProfile, message: string): Promise<string> {
   const endpoint = (profile.endpoint || "").trim();
   const model = (profile.model || "").trim();
@@ -793,6 +860,22 @@ export default {
       const parsedFiles = await extractAttachments(Array.isArray(body.attachments) ? body.attachments : []);
       message += parsedFiles.text;
       const media = parsedFiles.media;
+      const buildTarget = /\b(exe|windows uygulaması|windows programı)\b/.test((body.message || "").toLocaleLowerCase("tr-TR")) ? "exe" : "apk";
+      const wantsBuild = /(?:\bderle\w*|\bbuild\w*|\bapk\b|\bexe\b)/i.test(body.message || "");
+      if (wantsBuild) {
+        if (!parsedFiles.originals.length) {
+          return Response.json({ success: false, error: "Derleme için lütfen proje dosyalarını sohbete ekleyin. En fazla 10 dosya ve toplam 30 MB desteklenir." }, { status: 400, headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+        }
+        const result = await startGitHubBuild(env, parsedFiles.originals, buildTarget);
+        return Response.json({
+          success: true,
+          provider: "GitHub Actions",
+          answer: "Proje dosyalarını özel GitHub deposuna geçici arşiv olarak aktardım. " + (buildTarget === "apk" ? "Android APK" : "Windows EXE") + " derlemesi başlatıldı. İlerlemeyi GitHub Actions sayfasından takip edebilirsin.",
+          workflowUrl: result.workflowUrl,
+          buildTag: result.tag,
+          routing: "project-build",
+        }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+      }
       const wantsEdit = /(?:\bdüzenl(?:e|i)\w*|\bdüzelt\w*|\bdeğiştir\w*|\bgüncelle\w*|\btemizle\w*|\bsil\w*|\bekle\w*|\bbiçimlendir\w*|\bformatla\w*|\byeniden yaz\b|\bkes\b|\bkırp\w*|\bbirleştir\w*|\bböl\w*|\bdöndür\w*|\bçevir\w*|\bboyutlandır\w*|\bsıkıştır\w*|\barka plan\b|\bgürültü\b|\bses düzeyi\b|\baltyazı\b|\bfiltre\w*|\brenk\w*|\bsayfa ekle\b|\bsayfa çıkar\b|\bsayfa ayır\b|\bsayfaları ayır\b|\bsayfaları sırala\b|\bsayfa sıralamasını değiştir\b|\bpdf bilgilerini\b|\bpdf meta verilerini\b|\bdocx olarak\b|\bword formatında\b|\bdosya olarak (?:ver|gönder|oluştur)\b)/i.test(body.message || "");
       // PDF düzenleme isteğinde dosya gerçekten eklenmiş ve PDF türünde olmalı.
       // Dosya yokken sohbet modelinin düzenleme yapılmış gibi yanıt vermesini engelle.
