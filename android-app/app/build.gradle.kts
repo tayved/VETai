@@ -14,6 +14,7 @@ android {
   testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   buildConfigField("String", "API_BASE_URL", "\"https://vt-ai-assistant-api.tayved.workers.dev\"")
   buildConfigField("String", "SEARCH_BASE_URL", "\"https://search-worker.tayved.workers.dev\"")
+  buildConfigField("String", "FILE_BASE_URL", "\"https://file-worker.tayved.workers.dev\"")
  }
  buildTypes { release { isMinifyEnabled = false; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
