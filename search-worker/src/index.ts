@@ -23,7 +23,7 @@ interface SearchResult {
   description: string;
 }
 
-type SearchProvider = "ceramic" | "exa" | "linkup";
+type SearchProvider = "duckduckgo";
 
 interface SearchAttempt {
   provider: SearchProvider;
@@ -31,54 +31,76 @@ interface SearchAttempt {
   message?: string;
 }
 
+function decodeHtml(value: string): string {
+  return value
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ")
+    .replace(/&#(\\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+}
+
+function stripTags(value: string): string {
+  return decodeHtml(value.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ")).trim();
+}
+
 async function searchWithFallback(
-  env: Env,
+  _env: Env,
   query: string,
   limit: number,
-  selectedProvider: SearchProvider,
-  byokAlias?: string,
 ): Promise<{ results: SearchResult[]; provider: SearchProvider | null; attempts: SearchAttempt[] }> {
-  const providers: SearchProvider[] = [
-    selectedProvider,
-    ...(["exa", "linkup", "ceramic"] as SearchProvider[]).filter((p) => p !== selectedProvider),
-  ];
   const attempts: SearchAttempt[] = [];
-
-  for (const provider of providers) {
-    try {
-      const params: Record<string, unknown> = {
-        gatewayId: "default",
-        query,
-        provider,
-        limit,
-      };
-      if (byokAlias) params.byokAlias = byokAlias;
-
-      const response = await env.AI.websearch(
-        params as Parameters<typeof env.AI.websearch>[0],
-      );
-      if (!response.ok) {
-        attempts.push({ provider, status: "error", message: `HTTP ${response.status}` });
-        continue;
-      }
-
-      const payload = await response.json() as { items?: SearchResult[]; results?: SearchResult[] };
-      // Cloudflare Web Search API returns "items"; keep "results" for older compatible responses.
-      const results = Array.isArray(payload.items)
-        ? payload.items
-        : Array.isArray(payload.results) ? payload.results : [];
-      attempts.push({ provider, status: results.length ? "ok" : "empty" });
-      if (results.length) return { results, provider, attempts };
-    } catch (error) {
-      attempts.push({
-        provider,
-        status: "error",
-        message: error instanceof Error ? error.message : "Bilinmeyen sağlayıcı hatası",
-      });
+  try {
+    const body = new URLSearchParams({ q: query, kl: "tr-tr" });
+    const response = await fetch("https://html.duckduckgo.com/html/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+        "Referer": "https://html.duckduckgo.com/",
+      },
+      body: body.toString(),
+    });
+    if (!response.ok) {
+      attempts.push({ provider: "duckduckgo", status: "error", message: `HTTP ${response.status}` });
+      return { results: [], provider: null, attempts };
     }
-  }
+    const html = await response.text();
+    if (/anomaly-modal|bots use DuckDuckGo|select all squares/i.test(html)) {
+      attempts.push({ provider: "duckduckgo", status: "error", message: "DuckDuckGo otomatik istekleri geçici olarak sınırladı." });
+      return { results: [], provider: null, attempts };
+    }
 
-  return { results: [], provider: null, attempts };
+    const results: SearchResult[] = [];
+    const blocks = html.match(/<div[^>]*class=["'][^"']*result[^"']*["'][\\s\\S]*?<\\/div>\\s*<\\/div>/gi) ?? [];
+    for (const block of blocks) {
+      const linkMatch = block.match(/<a[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/i);
+      if (!linkMatch) continue;
+      let resultUrl = decodeHtml(linkMatch[1]);
+      try {
+        const parsed = new URL(resultUrl, "https://duckduckgo.com");
+        const target = parsed.searchParams.get("uddg");
+        if (target) resultUrl = target;
+      } catch {}
+      if (!/^https?:\\/\\//i.test(resultUrl)) continue;
+      const snippetMatch = block.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
+      results.push({
+        title: stripTags(linkMatch[2]),
+        url: resultUrl,
+        description: snippetMatch ? stripTags(snippetMatch[1]) : "",
+      });
+      if (results.length >= Math.min(Math.max(limit, 1), 10)) break;
+    }
+    attempts.push({ provider: "duckduckgo", status: results.length ? "ok" : "empty" });
+    return { results, provider: results.length ? "duckduckgo" : null, attempts };
+  } catch (error) {
+    attempts.push({
+      provider: "duckduckgo",
+      status: "error",
+      message: error instanceof Error ? error.message : "Bilinmeyen arama hatası",
+    });
+    return { results: [], provider: null, attempts };
+  }
 }
 
 export default {
