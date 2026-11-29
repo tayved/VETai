@@ -41,8 +41,11 @@ import com.aihub.app.ApiProfile
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager as AndroidPackageManager
 import androidx.lifecycle.lifecycleScope
 import com.aihub.app.ApiClient
+import com.aihub.app.reminders.ReminderStore
+import android.Manifest.permission.POST_NOTIFICATIONS
 import com.aihub.app.databinding.ActivityChatBinding
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -56,6 +59,9 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var selectedAttachments = JSONArray()
     private val attachmentNames = mutableListOf<String>()
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) attachFiles(uris) }
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) appendToChat("Hatırlatma kuruldu; ancak bildirim izni kapalı olduğu için bildirimi göremeyebilirsin. Android ayarlarından VT AI bildirimlerine izin verebilirsin.\\n\\n")
+    }
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoiceInput() else appendToChat("Mikrofon izni verilmedi.\n\n")
     }
@@ -74,6 +80,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         setContentView(binding.root)
         title = "VT AI"
         textToSpeech = TextToSpeech(this, this)
+        ReminderStore.restore(this)
         appendToChat("VT AI'ya hoş geldiniz!\nSorunuzu yazabilir veya mikrofonla söyleyebilirsiniz. İnternet araması için 'İnternette ara: ...' deyin.\n\n")
         binding.btnSend.setOnClickListener { sendMessage() }
         binding.btnApiSettings.setOnClickListener { showApiManager() }
@@ -129,6 +136,10 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         attachmentNames.clear()
         binding.tvAttachments.text = "Dosya seçilmedi"
         binding.etMessage.text?.clear()
+        if (outgoingAttachments.length() == 0 && handleReminderCommand(userMessage)) {
+            conversation.add("user" to userMessage)
+            return
+        }
         binding.btnSend.isEnabled = false
         binding.progressBar.visibility = View.VISIBLE
         lifecycleScope.launch {
@@ -218,6 +229,53 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
 
+
+    private fun handleReminderCommand(message: String): Boolean {
+        val normalized = message.lowercase(Locale("tr", "TR"))
+        val hasReminderIntent = listOf("hatırlat", "hatırlatıcı", "alarm kur", "alarm çal", "uyar").any { normalized.contains(it) }
+        if (!hasReminderIntent) return false
+
+        val now = System.currentTimeMillis()
+        val relative = Regex("""(\\d+)\\s*(dakika|dk|saat)\\s+sonra""").find(normalized)
+        val triggerAt = if (relative != null) {
+            val amount = relative.groupValues[1].toLongOrNull() ?: return false
+            val multiplier = if (relative.groupValues[2] == "saat") 60L * 60L * 1000L else 60L * 1000L
+            now + amount * multiplier
+        } else {
+            val clock = Regex("""(?:saat\\s*)?(\\d{1,2})[:.](\\d{2})""").find(normalized)
+                ?: Regex("""saat\\s+(\\d{1,2})(?!\\d)""").find(normalized)
+                ?: return false
+            val hour = clock.groupValues[1].toIntOrNull() ?: return false
+            val minute = clock.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
+            if (hour !in 0..23 || minute !in 0..59) return false
+            val calendar = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, hour)
+                set(java.util.Calendar.MINUTE, minute)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+                if (normalized.contains("yarın")) add(java.util.Calendar.DAY_OF_YEAR, 1)
+                else if (timeInMillis <= now) add(java.util.Calendar.DAY_OF_YEAR, 1)
+            }
+            calendar.timeInMillis
+        }
+        if (triggerAt <= now) return false
+
+        var reminderText = message
+            .replace(Regex("""(?i)\\d+\\s*(dakika|dk|saat)\\s+sonra"""), "")
+            .replace(Regex("""(?i)(?:yarın|bugün)?\\s*(?:saat\\s*)?\\d{1,2}(?:[:.]\\d{2})?"""), "")
+            .replace(Regex("""(?i)\\b(bana|beni|lütfen|alarm|kur|çalar|çal|hatırlat|hatırlatıcı|uyar|et|eder misin|eder misiniz)\\b"""), "")
+            .replace(Regex("""\\s+"""), " ")
+            .trim(' ', '.', ',', '!', '?')
+        if (reminderText.isBlank()) reminderText = "Hatırlatma zamanı."
+        val id = ReminderStore.add(this, triggerAt, reminderText)
+        val time = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR")).format(java.util.Date(triggerAt))
+        addChatBubble("⏰ Hatırlatma kuruldu.\\n$time\\n$reminderText", false)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(POST_NOTIFICATIONS)
+        }
+        return true
+    }
 
     private fun detectImageRequest(message: String, attachments: JSONArray): String? {
         if (attachments.length() > 0) return null
