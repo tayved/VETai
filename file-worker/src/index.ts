@@ -1,7 +1,8 @@
  /**
  * File Worker (R2 yok)
- * Excel, Word, CSV, HTML dosya oluşturma — içerik base64 olarak döner.
+ * Excel, gerçek DOCX Word, CSV, HTML dosya oluşturma — içerik base64 olarak döner.
  */
+import { strToU8, zipSync } from "fflate";
 
 interface Env {
   AI: Ai;
@@ -73,25 +74,51 @@ function generateExcelXML(sheets: { name: string; data: string[][] }[]): string 
 </Workbook>`;
 }
 
-function generateWordHTML(title: string, paragraphs: string[]): string {
-  const safeTitle = escapeXml(title);
-  const body = (Array.isArray(paragraphs) ? paragraphs : [])
-    .map((paragraph) => `<p style="margin-bottom:12pt;">${escapeXml(paragraph)}</p>`)
-    .join("\n");
+function base64FromBytes(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + chunkSize, bytes.length)));
+  }
+  return btoa(binary);
+}
 
-  return `<!DOCTYPE html>
-<html xmlns:o="urn:schemas-microsoft-com:office:office"
-      xmlns:w="urn:schemas-microsoft-com:office:word"
-      xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-  <meta charset="utf-8">
-  <title>${safeTitle}</title>
-</head>
-<body>
-  <h1>${safeTitle}</h1>
-  ${body}
-</body>
-</html>`;
+function generateWordDocx(title: string, paragraphs: string[]): Uint8Array {
+  const allParagraphs = [
+    `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t xml:space="preserve">${escapeXml(title)}</w:t></w:r></w:p>`,
+    ...(Array.isArray(paragraphs) ? paragraphs : []).map((paragraph) =>
+      `<w:p><w:pPr><w:spacing w:after="240"/></w:pPr><w:r><w:t xml:space="preserve">${escapeXml(paragraph)}</w:t></w:r></w:p>`,
+    ),
+  ].join("");
+
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>${allParagraphs}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body>
+</w:document>`;
+
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+</Types>`;
+  const relationships = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:style>
+</w:styles>`;
+
+  return zipSync({
+    "[Content_Types].xml": strToU8(contentTypes),
+    "_rels/.rels": strToU8(relationships),
+    "word/document.xml": strToU8(documentXml),
+    "word/styles.xml": strToU8(styles),
+  });
 }
 
 function generateHTMLReport(title: string, sections: { heading: string; content: string }[]): string {
@@ -157,7 +184,7 @@ export default {
           ext = "xls";
         }
 
-        const base64 = btoa(unescape(encodeURIComponent(content)));
+        const base64 = binaryContent ? base64FromBytes(binaryContent) : btoa(unescape(encodeURIComponent(content)));
 
         return Response.json({
           success: true,
@@ -176,15 +203,15 @@ export default {
           paragraphs: string[];
         };
 
-        const content = generateWordHTML(title, paragraphs);
-        const base64 = btoa(unescape(encodeURIComponent(content)));
+        const bytes = generateWordDocx(title, paragraphs);
+        const base64 = base64FromBytes(bytes);
 
         return Response.json({
           success: true,
-          filename: `${safeFilename(filename)}.doc`,
-          contentType: "application/msword",
+          filename: `${safeFilename(filename)}.docx`,
+          contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
           content: base64,
-          message: "Word belgesi oluşturuldu",
+          message: "Word belgesi (DOCX) oluşturuldu",
         });
       }
 
@@ -240,6 +267,7 @@ export default {
         let content: string;
         let contentType: string;
         let ext: string;
+        let binaryContent: Uint8Array | null = null;
 
         if (fileType === "csv" || fileType === "excel") {
           const sheets = (parsed.sheets as { name: string; data: string[][] }[]) ?? [{ name: "Sayfa1", data: [["İçerik"]] }];
@@ -253,12 +281,13 @@ export default {
             ext = "xls";
           }
         } else if (fileType === "word") {
-          content = generateWordHTML(
+          binaryContent = generateWordDocx(
             (parsed.title as string) ?? topic,
             (parsed.paragraphs as string[]) ?? ["İçerik bulunamadı"],
           );
-          contentType = "application/msword";
-          ext = "doc";
+          content = "";
+          contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+          ext = "docx";
         } else {
           content = generateHTMLReport(
             (parsed.title as string) ?? topic,
