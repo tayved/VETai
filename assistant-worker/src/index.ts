@@ -385,12 +385,13 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
     return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: bytesToBase64(out), summary: appendPlan.summary || `${count} yeni satır Excel dosyasına eklendi.` };
   }
 
-  const prompt = `Kullanıcı bir dosyanın mevcut içeriğinde değişiklik istiyor. YALNIZCA açıkça istenen değişiklikleri belirle. Belgenin tamamını yeniden yazma. Dosyada bulunmayan metni uydurma. Çıktı yalnızca geçerli JSON olsun: {"changes":[{"find":"dosyada bulunan kısa metin","replace":"yeni metin"}],"removeParagraphs":["tamamen silinecek paragrafın metni"],"appendParagraphs":["belgenin sonuna eklenecek paragraf"],"summary":"yapılan işlem"}. Word dosyalarında paragraf silme ve yeni paragraf ekleme istenmişse removeParagraphs veya appendParagraphs alanlarını kullan. removeParagraphs için belgedeki paragraf metnini aynen kullan. appendParagraphs yalnızca açıkça yeni paragraf eklenmesi istendiğinde doldur. Diğer dosya türlerinde yalnızca changes kullan.. Değişiklik gerekmiyorsa changes boş olsun. find değeri dosya içeriğinde aynen bulunmalı.\\nKullanıcı talimatı: ${instruction}\\nDosya içeriği:\\n${sourceText.slice(0, 45000)}`;
+  const prompt = `Kullanıcı bir dosyanın mevcut içeriğinde değişiklik istiyor. YALNIZCA açıkça istenen değişiklikleri belirle. Belgenin tamamını yeniden yazma. Dosyada bulunmayan metni uydurma. Çıktı yalnızca geçerli JSON olsun: {"changes":[{"find":"dosyada bulunan kısa metin","replace":"yeni metin"}],"removeParagraphs":["tamamen silinecek paragrafın metni"],"appendParagraphs":["belgenin sonuna eklenecek paragraf"],"summary":"yapılan işlem"}. Word dosyalarında paragraf silme ve yeni paragraf ekleme istenmişse removeParagraphs veya appendParagraphs alanlarını kullan. Kullanıcı özetini yaz, özet ekle, en alta yaz, sonuna ekle veya benzeri bir talimat verirse belgenin tamamını kaynak alarak özeti kendin oluştur ve mutlaka appendParagraphs dizisine koy; bunu yalnızca summary alanına yazmak yeterli değildir. Birden fazla paragraf gerekiyorsa her paragrafı ayrı dizi elemanı yap. removeParagraphs için belgedeki paragraf metnini aynen kullan. Diğer dosya türlerinde yalnızca changes kullan. Değişiklik gerekmiyorsa ilgili dizileri boş bırak. find değeri dosya içeriğinde aynen bulunmalı.\\nKullanıcı talimatı: ${instruction}\\nDosya içeriği:\\n${sourceText.slice(0, 45000)}`;
   const raw = await callProvider(env, provider, prompt);
   const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
   const plan = JSON.parse(clean) as { changes?: EditChange[]; summary?: string };
   const changes = Array.isArray(plan.changes) ? plan.changes.slice(0, 100) : [];
-  if (!changes.length) throw new Error("AI, dosyada uygulanabilir ve doğrulanabilir bir değişiklik bulamadı.");
+  const docxHasOperations = ext === "docx" && (Array.isArray((plan as any).appendParagraphs) && (plan as any).appendParagraphs.some((v: unknown) => typeof v === "string" && v.trim()) || Array.isArray((plan as any).removeParagraphs) && (plan as any).removeParagraphs.some((v: unknown) => typeof v === "string" && v.trim()));
+  if (!changes.length && !docxHasOperations) throw new Error("AI, dosyada uygulanabilir ve doğrulanabilir bir değişiklik bulamadı.");
   if (ext === "docx" && zip) {
     const docxPlan = plan as any;
     let applied = 0;
@@ -412,7 +413,13 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
       .map((v: string) => '<w:p><w:r><w:t xml:space="preserve">' + xmlEncode(v) + '</w:t></w:r></w:p>').join("");
     if (additions) {
       if (!workingXml.includes("</w:body>")) throw new Error("Word belgesinin gövde alanı bulunamadı.");
-      workingXml = workingXml.replace("</w:body>", additions + "</w:body>");
+      // Word şemasında sectPr gövdenin son çocuğu olmalıdır; yeni paragrafları onun önüne ekle.
+      if (/<w:sectPr(?:\s[^>]*)?>/.test(workingXml)) {
+        workingXml = workingXml.replace(/<w:sectPr(?:\s[^>]*)?>/, additions + "      if (!workingXml.includes("</w:body>")) throw new Error("Word belgesinin gövde alanı bulunamadı.");
+      workingXml = workingXml.replace("</w:body>", additions + "</w:body>");");
+      } else {
+        workingXml = workingXml.replace("</w:body>", additions + "</w:body>");
+      }
       applied += docxPlan.appendParagraphs.filter((v: unknown) => typeof v === "string" && v.trim()).length;
     }
     const paragraphs = workingXml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph => {
