@@ -290,7 +290,28 @@
                     android:textColor="#FFFFFF"
                     android:textSize="18sp"
                     android:visibility="gone" />
+                <com.aihub.app.ui.CropSelectionView
+                    android:id="@+id/cropSelectionOverlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
             </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvTimelineHelp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Başlangıç ve bitiş tutamaçlarını sürükleyerek kesilecek bölümü seçin."
+                android:textSize="13sp"
+                android:paddingTop="8dp"
+                android:visibility="gone" />
+
+            <com.aihub.app.ui.RangeTimelineView
+                android:id="@+id/rangeTimeline"
+                android:layout_width="match_parent"
+                android:layout_height="76dp"
+                android:layout_marginTop="4dp"
+                android:visibility="gone" />
 
             <HorizontalScrollView
                 android:layout_width="match_parent"
@@ -309,7 +330,7 @@
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
                         android:layout_height="52dp"
-                        android:text="✂ Kes"
+                        android:text="Seçimi Kes ve Kaydet"
                         android:textSize="12sp"
                         android:visibility="gone" />
                     <com.google.android.material.button.MaterialButton
@@ -325,7 +346,7 @@
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
                         android:layout_height="52dp"
-                        android:text="▣ Kırp"
+                        android:text="Kes ve Kaydet"
                         android:textSize="12sp"
                         android:visibility="gone" />
                     <com.google.android.material.button.MaterialButton
