@@ -74,7 +74,7 @@ async function enrichSearchResults(results: SearchResult[]): Promise<SearchResul
     return pageText.length > 250 ? { ...result, description: pageText } : result;
   }));
 }
-\nasync function searchWithFallback(
+async function searchWithFallback(
   _env: Env,
   query: string,
   limit: number,
