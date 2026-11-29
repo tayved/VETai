@@ -171,7 +171,22 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             appendDownloadCard(filename, mimeType, encoded)
                             downloadableCount++
                         } else {
-                            addChatBubble("Dosya bilgisi sunucudan geldi ancak dosya verisi boş. Dosya: $filename. Sunucu yanıtında 'data' alanı bulunmuyor; indirme bağlantısı oluşturulamadı.", false)
+                            val responseFields = item.keys().asSequence().joinToString(", ").ifBlank { "(alan yok)" }
+                            val dataDiagnostics = listOf("data", "base64", "content", "fileData", "base64Data").joinToString(" | ") { key ->
+                                val value = item.opt(key)
+                                "$key=" + when (value) {
+                                    is String -> "metin(${value.length} karakter)"
+                                    null, JSONObject.NULL -> "yok"
+                                    else -> value.javaClass.simpleName
+                                }
+                            }
+                            addChatBubble(
+                                "Dosya verisi alınamadı: $filename\n" +
+                                "Sunucu alanları: $responseFields\n" +
+                                "Veri alanları: $dataDiagnostics\n" +
+                                "Yönlendirme: ${result.optString("routing", "bilinmiyor")}",
+                                false
+                            )
                         }
                     }
                     if (downloadableCount == 0) addChatBubble("İndirme bağlantısı oluşturulamadı; dosya verisi eksik.", false)
