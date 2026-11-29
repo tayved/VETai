@@ -41,6 +41,9 @@ class ArchiveActivity : AppCompatActivity() {
     private val restoreLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) restoreArchive(uri)
     }
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) importFiles(uris)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +61,9 @@ class ArchiveActivity : AppCompatActivity() {
         actions.addView(create, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(actionText("☑ Seç") { toggleSelectionMode() }, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(actions)
+        root.addView(actionText("＋ Cihazdan dosya ekle") {
+            importLauncher.launch(arrayOf("*/*"))
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
         val backupActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         backupActions.addView(actionText("⬇ ZIP yedeği oluştur") {
             backupLauncher.launch("VT-AI-Arsiv-Yedegi.zip")
@@ -242,6 +248,42 @@ class ArchiveActivity : AppCompatActivity() {
             }
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
+    }
+
+    private fun importFiles(uris: List<Uri>) {
+        var imported = 0
+        var failed = 0
+        uris.forEach { uri ->
+            try {
+                val displayName = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                    ?: "VT-AI-dosyasi"
+                val safeName = displayName.substringAfterLast('/').substringAfterLast('\\')
+                    .filter { it.isLetterOrDigit() || it in "._ -()" }
+                    .take(120).ifBlank { "VT-AI-dosyasi" }
+                var target = File(currentDir, safeName)
+                if (target.exists()) {
+                    val base = safeName.substringBeforeLast('.', safeName)
+                    val extension = safeName.substringAfterLast('.', "").let { if (it == safeName) "" else ".$it" }
+                    var suffix = 2
+                    do {
+                        target = File(currentDir, "\${base}_$suffix$extension")
+                        suffix++
+                    } while (target.exists())
+                }
+                val input = contentResolver.openInputStream(uri)
+                if (input == null) {
+                    failed++
+                } else {
+                    input.use { source -> target.outputStream().use { output -> source.copyTo(output) } }
+                    imported++
+                }
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        refresh()
+        toast("$imported dosya arşive eklendi. \${if (failed > 0) "$failed dosya eklenemedi." else ""}")
     }
 
     private fun exportArchive(uri: Uri) {
