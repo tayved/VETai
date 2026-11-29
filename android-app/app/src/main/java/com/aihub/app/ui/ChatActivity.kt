@@ -384,7 +384,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.START
-                setPadding(dp(2), dp(4), dp(2), dp(4))
+                setPadding(dp(3), dp(5), dp(3), dp(5))
                 addView(image, LinearLayout.LayoutParams(
                     (resources.displayMetrics.widthPixels * 0.82f).toInt(),
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -735,8 +735,8 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun bubbleBackground(isUser: Boolean): GradientDrawable = GradientDrawable().apply {
-        setColor(if (isUser) Color.rgb(224, 236, 255) else Color.WHITE)
-        cornerRadius = dp(18).toFloat()
+        setColor(if (isUser) Color.rgb(226, 235, 255) else Color.rgb(255, 255, 255))
+        cornerRadii = if (isUser) floatArrayOf(dp(18).toFloat(), dp(18).toFloat(), dp(5).toFloat(), dp(5).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat()) else floatArrayOf(dp(5).toFloat(), dp(5).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat())
     }
 
     private fun addBubbleView(message: TextView, isUser: Boolean) {
@@ -757,7 +757,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val bubble = TextView(this).apply {
             this.text = clean
             textSize = 15f
-            setTextColor(Color.rgb(42, 49, 65))
+            setTextColor(if (isUser) Color.rgb(34, 54, 91) else Color.rgb(43, 52, 68))
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(dp(14), dp(11), dp(14), dp(11))
             background = bubbleBackground(isUser)
