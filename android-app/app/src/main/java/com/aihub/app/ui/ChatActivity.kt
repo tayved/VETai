@@ -100,10 +100,10 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         binding = ActivityChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        title = "VT AI"
+        title = "VEDAT TAYIZ"
         textToSpeech = TextToSpeech(this, this)
         ReminderStore.restore(this)
-        appendToChat("VT AI'ya hoş geldiniz!\nSorunuzu yazabilir veya mikrofonla söyleyebilirsiniz. İnternet araması için 'İnternette ara: ...' deyin.\n\n")
+        appendToChat("VEDAT TAYIZ'e hoş geldiniz!\nSorunuzu yazabilir veya mikrofonla söyleyebilirsiniz. Asistanın adını Ayarlar bölümünden istediğiniz zaman belirleyebilirsiniz. İnternet araması için 'İnternette ara: ...' deyin.\n\n")
         binding.btnSend.setOnClickListener { sendMessage() }
         binding.btnApiSettings.setOnClickListener { showApiManager() }
         findViewById<View>(com.aihub.app.R.id.btnCopyChat).setOnClickListener { copyChat() }
@@ -155,7 +155,8 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "VT AI asistanına söyleyin")
+                val assistantName = getAssistantName()
+                putExtra(RecognizerIntent.EXTRA_PROMPT, if (assistantName.isBlank()) "VEDAT TAYIZ asistanına söyleyin" else assistantName + " asistanına söyleyin")
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
             binding.btnVoice.text = "Dinleme açılıyor…"
@@ -170,7 +171,21 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendMessage() {
-        val userMessage = binding.etMessage.text?.toString()?.trim().orEmpty()
+        val rawMessage = binding.etMessage.text?.toString()?.trim().orEmpty()
+        val assistantName = getAssistantName()
+        val addressedMessage = if (assistantName.isNotBlank()) {
+            val prefix = Regex("^\\s*(?:hey\\s+)?" + Regex.escape(assistantName) + "(?:[,.:!?]\\s*|\\s+)", RegexOption.IGNORE_CASE)
+            rawMessage.replaceFirst(prefix, "").trim()
+        } else rawMessage
+        if (assistantName.isNotBlank() && rawMessage.equals(assistantName, ignoreCase = true)) {
+            binding.etMessage.text?.clear()
+            addChatBubble(rawMessage, true)
+            val greeting = assistantName + " burada, nasıl yardımcı olabilirim?"
+            addChatBubble(greeting, false)
+            lastAnswer = greeting
+            return
+        }
+        val userMessage = addressedMessage.ifBlank { rawMessage }
         if ((userMessage.isEmpty() && selectedAttachments.length() == 0) || !binding.btnSend.isEnabled) return
         val outgoingAttachments = JSONArray(selectedAttachments.toString())
         val attachmentLabel = if (attachmentNames.isEmpty()) "" else "\nEklenen dosyalar:\n" + attachmentNames.joinToString("\n") { fileTypeIcon(it) + "  " + it }
@@ -559,9 +574,37 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                 }
                 .setPositiveButton("＋ Yeni API ekle") { _, _ -> editApiProfile(null) }
+                .setNeutralButton("Asistanın Adı") { _, _ -> editAssistantName() }
                 .setNegativeButton("Kapat", null)
                 .show()
         }
+    }
+
+    private fun getAssistantName(): String =
+        getSharedPreferences("vt_ai_identity", MODE_PRIVATE).getString("assistant_name", "").orEmpty().trim()
+
+    private fun editAssistantName() {
+        val input = EditText(this).apply {
+            hint = "Örnek: Veta"
+            setText(getAssistantName())
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Asistanın Adı")
+            .setMessage("Asistana istediğin adı verebilirsin. Daha sonra bu bölümden değiştirebilir veya silebilirsin.")
+            .setView(input)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val name = input.text.toString().trim().take(40)
+                getSharedPreferences("vt_ai_identity", MODE_PRIVATE).edit().putString("assistant_name", name).apply()
+                appendToChat(if (name.isBlank()) "Asistan adı temizlendi.\\n\\n" else "Asistanın adı " + name + " olarak kaydedildi. Mikrofonla konuşurken adını söyleyerek seslenebilirsin.\\n\\n")
+            }
+            .setNeutralButton("Adı sil") { _, _ ->
+                getSharedPreferences("vt_ai_identity", MODE_PRIVATE).edit().remove("assistant_name").apply()
+                appendToChat("Asistan adı silindi.\\n\\n")
+            }
+            .setNegativeButton("İptal", null)
+            .show()
     }
 
     private fun editServerTokenBudget(provider: String) {
