@@ -20,14 +20,14 @@ function safeFilename(value: unknown): string {
   const cleaned = String(value ?? "VT-AI")
     .trim()
     .replace(/[\\/:*?"<>|]/g, "_")
-    .replace(/\\.+$/g, "")
+    .replace(/\.+$/g, "")
     .slice(0, 80);
   return cleaned || "VT-AI";
 }
 
 function safeSheetName(value: unknown, index: number): string {
   const cleaned = String(value ?? `Sayfa${index + 1}`)
-    .replace(/[\\\\/:?*\\[\\]]/g, "_")
+    .replace(/[:\\/?*\[\]]/g, "_")
     .trim()
     .slice(0, 31);
   return cleaned || `Sayfa${index + 1}`;
@@ -50,7 +50,7 @@ function generateExcelXML(sheets: { name: string; data: string[][] }[]): string 
   const worksheetXML = sheets
     .map(
       (sheet) => `
-    <Worksheet ss:Name="${sheet.name}">
+    <Worksheet ss:Name="${escapeXml(safeSheetName(sheet.name, 0))}">
       <Table>
         ${sheet.data
           .map(
@@ -179,7 +179,7 @@ export default {
 
         return Response.json({
           success: true,
-          filename: `${filename}.doc`,
+          filename: `${safeFilename(filename)}.doc`,
           contentType: "application/msword",
           content: base64,
           message: "Word belgesi oluşturuldu",
@@ -199,7 +199,7 @@ export default {
 
         return Response.json({
           success: true,
-          filename: `${filename}.html`,
+          filename: `${safeFilename(filename)}.html`,
           contentType: "text/html",
           content: base64,
           message: "HTML rapor oluşturuldu",
