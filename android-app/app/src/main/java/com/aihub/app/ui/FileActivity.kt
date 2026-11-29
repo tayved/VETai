@@ -174,7 +174,7 @@ class FileActivity : AppCompatActivity() {
             }
             val maxWidth = pageWidth - margin * 2
             val lines = mutableListOf<String>()
-            content.split("\\n").forEach { paragraph ->
+            content.lines().forEach { paragraph ->
                 if (paragraph.isBlank()) { lines.add(""); return@forEach }
                 var line = ""
                 paragraph.split(Regex("\\s+")).forEach { word ->
