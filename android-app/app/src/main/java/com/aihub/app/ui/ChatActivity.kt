@@ -612,6 +612,23 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (m.contains("videodan ses") || m.contains("sesini çıkar") || m.contains("sesi çıkar")) return "extract_audio" to options
         if (m.contains("bilgilerini göster") || m.contains("özelliklerini göster") || m.contains("dosya bilgisi")) return "probe_media" to options
 
+        // Ses/video ses düzeyini değiştir.
+        if (listOf("sesini artır", "sesini yükselt", "sesi artır", "sesi yükselt", "ses seviyesini artır", "ses seviyesini yükselt",
+                "sesini azalt", "sesini kıs", "sesi azalt", "sesi kıs", "ses seviyesini azalt", "ses seviyesini düşür",
+                "ses seviyesini", "ses düzeyini").any { m.contains(it) }) {
+            val percent = Regex("%\\s*(\\d{1,3})").find(m)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+            val volume = when {
+                percent != null && (m.contains("yap") || m.contains("ayarla") || m.contains("olarak")) -> percent / 100.0
+                percent != null && (m.contains("artır") || m.contains("yükselt")) -> 1.0 + percent / 100.0
+                percent != null && (m.contains("azalt") || m.contains("kıs") || m.contains("düşür")) -> 1.0 - percent / 100.0
+                m.contains("artır") || m.contains("yükselt") -> 1.25
+                m.contains("azalt") || m.contains("kıs") || m.contains("düşür") -> 0.75
+                else -> return null
+            }.coerceIn(0.0, 4.0)
+            options.put("volume", volume)
+            return "adjust_volume" to options
+        }
+
         // Ses/video kırpma: zaman damgalarını (00:01:20) veya saniye ifadelerini anla.
         if (listOf("kırp", "kes", "parçasını al", "böl", "trim").any { m.contains(it) }) {
             fun toSeconds(raw: String): Double {
