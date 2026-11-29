@@ -91,6 +91,19 @@ class FileActivity : AppCompatActivity() {
         }
         binding.btnProcessMedia.setOnClickListener { processSelectedMedia() }
         binding.btnPreviewMedia.setOnClickListener { previewSelectedMedia() }
+        // İç önizleme kaydırılırken dış sayfanın kaydırmasını engelle.
+        binding.scrollDocumentPreview.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN,
+                android.view.MotionEvent.ACTION_MOVE ->
+                    view.parent.requestDisallowInterceptTouchEvent(true)
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL ->
+                    view.parent.requestDisallowInterceptTouchEvent(false)
+            }
+            false
+        }
+
         binding.btnApplyDocumentCommand.setOnClickListener { applyDocumentCommand() }
         binding.btnCreatePdf.setOnClickListener { createPdfDocument() }
 
