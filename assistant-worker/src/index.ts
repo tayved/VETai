@@ -119,13 +119,19 @@ async function callProvider(env: Env, provider: Provider, message: string, media
 
 
 
-function bytesToBase64(bytes: Uint8Array): string {
+function bytesToBase64(input: Uint8Array | ArrayBuffer): string {
+  // SheetJS "type: array" çıktısı çalışma ortamına göre Uint8Array veya ArrayBuffer olabilir.
+  // ArrayBuffer üzerinde .length/.subarray bulunmadığından eski kod boş Base64 üretebiliyordu.
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (bytes.byteLength === 0) throw new Error("Dosya oluşturma motoru boş veri döndürdü.");
   let binary = "";
   const chunkSize = 0x8000;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+  for (let offset = 0; offset < bytes.byteLength; offset += chunkSize) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
   }
-  return btoa(binary);
+  const encoded = btoa(binary);
+  if (!encoded) throw new Error("Oluşturulan dosyanın Base64 verisi boş.");
+  return encoded;
 }
 
 type IncomingFile = { name?: string; mimeType?: string; size?: number; data?: string };
@@ -330,7 +336,13 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
     const range = targetSheet["!ref"] ? XLSX.utils.decode_range(targetSheet["!ref"]) : { s: { r: 0, c: 0 }, e: { r: targetInfo.headers.length - 1, c: targetInfo.headers.length - 1 } };
     const appendAt = range.e.r + 1;
     XLSX.utils.sheet_add_aoa(targetSheet, targetRows, { origin: { r: appendAt, c: range.s.c } });
-    const out = XLSX.write(book, { type: "array", bookType: "xlsx", cellStyles: true }) as Uint8Array;
+    const out = XLSX.write(book, { type: "array", bookType: "xlsx", cellStyles: true }) as Uint8Array | ArrayBuffer;
+    if (!(out instanceof ArrayBuffer) && (!(out instanceof Uint8Array) || out.byteLength === 0)) {
+      throw new Error("Excel oluşturma motoru geçerli dosya verisi üretmedi.");
+    }
+    if (out instanceof ArrayBuffer && out.byteLength === 0) {
+      throw new Error("Excel oluşturma motoru boş dosya verisi üretti.");
+    }
     return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: bytesToBase64(out), summary: appendPlan.summary || `${count} yeni satır Excel dosyasına eklendi.` };
   }
 
@@ -418,7 +430,13 @@ rows içindeki her dizi sütun sayısıyla aynı uzunlukta olmalı. Tam olarak $
       }
     }
     if (!changed) throw new Error("İstenen metin Excel çalışma sayfalarında bulunamadı; orijinal dosya değiştirilmedi.");
-    const out = XLSX.write(book, { type: "array", bookType: "xlsx", cellStyles: true }) as Uint8Array;
+    const out = XLSX.write(book, { type: "array", bookType: "xlsx", cellStyles: true }) as Uint8Array | ArrayBuffer;
+    if (!(out instanceof ArrayBuffer) && (!(out instanceof Uint8Array) || out.byteLength === 0)) {
+      throw new Error("Excel oluşturma motoru geçerli dosya verisi üretmedi.");
+    }
+    if (out instanceof ArrayBuffer && out.byteLength === 0) {
+      throw new Error("Excel oluşturma motoru boş dosya verisi üretti.");
+    }
     return { filename: source.name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: bytesToBase64(out), summary: plan.summary || "İstenen değişiklikler orijinal Excel çalışma kitabına uygulandı." };
   }
   let updated = sourceText;
