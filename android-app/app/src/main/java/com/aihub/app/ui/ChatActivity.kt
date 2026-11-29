@@ -131,6 +131,9 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         binding.btnApiSettings.setOnClickListener { showApiManager() }
         findViewById<View>(com.aihub.app.R.id.btnCopyChat).setOnClickListener { copyChat() }
         binding.btnAttach.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
+        findViewById<View>(com.aihub.app.R.id.btnFileTools).setOnClickListener {
+            startActivity(Intent(this, FileActivity::class.java))
+        }
         findViewById<View>(com.aihub.app.R.id.btnAlarmMusic).setOnClickListener { showAlarmSettings() }
         findViewById<View>(com.aihub.app.R.id.btnArchive).setOnClickListener { startActivity(Intent(this, ArchiveActivity::class.java)) }
         binding.btnVoice.setOnClickListener {
