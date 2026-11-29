@@ -191,9 +191,19 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 val prompt = if (context.isBlank()) userMessage else "Önceki konuşma:\n$context\n\nYeni kullanıcı mesajı: $userMessage"
                 val webQuery = extractWebQuery(userMessage)
+                val buildTarget = when {
+                    Regex("(?i)\\\\b(apk)\\\\b").containsMatchIn(userMessage) && Regex("(?i)(derle|oluştur|build)").containsMatchIn(userMessage) -> "apk"
+                    Regex("(?i)\\\\b(exe)\\\\b").containsMatchIn(userMessage) && Regex("(?i)(derle|oluştur|build)").containsMatchIn(userMessage) -> "exe"
+                    else -> null
+                }
+                val buildUrl = Regex("https://[^\\\\s]+?\\\\.zip(?:\\\\?[^\\\\s]*)?", RegexOption.IGNORE_CASE).find(userMessage)?.value
                 val mediaEdit = detectMediaEdit(userMessage, outgoingAttachments)
                 val imageRequest = detectImageRequest(userMessage, outgoingAttachments)
-                val result = if (webQuery != null) ApiClient.searchAndSummarize(webQuery)
+                val result = if (buildTarget != null && buildUrl != null && outgoingAttachments.length() == 0)
+                    ApiClient.buildProject(buildUrl, buildTarget)
+                    else if (buildTarget != null && outgoingAttachments.length() > 0)
+                    JSONObject().apply { put("success", true); put("answer", "Doğrudan yüklenen ZIP dosyasını derleme aktarımı henüz etkin değil. Şimdilik herkese açık HTTPS ZIP bağlantısı göndererek derleyebilirsin.") }
+                    else if (webQuery != null) ApiClient.searchAndSummarize(webQuery)
                     else if (imageRequest != null) ApiClient.generateImage(imageRequest)
                     else if (mediaEdit != null) {
                         val item = outgoingAttachments.optJSONObject(0)!!
