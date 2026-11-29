@@ -95,6 +95,25 @@ object ApiClient {
                     }
                     throw IOException("HTTP ${response.code} — " + error)
                 }
+                val responseType = response.header("Content-Type")?.substringBefore(";").orEmpty()
+                if (responseType == "application/json" || responseType.endsWith("+json")) {
+                    val parsed = try { JSONObject(body.toString(Charsets.UTF_8)) } catch (_: Exception) {
+                        throw IOException("Medya motorundan geçersiz JSON yanıtı geldi.")
+                    }
+                    val extracted = parsed.optString("result")
+                    val answer = when (operation) {
+                        "extract_pdf_text" -> "PDF metni çıkarıldı.\\n\\n" + extracted.take(18000) +
+                            if (extracted.length > 18000) "\\n\\n[Metin 18.000 karakterde kısaltıldı.]" else ""
+                        "ocr_image" -> "Görseldeki metin çıkarıldı.\\n\\n" + extracted.take(12000)
+                        "probe_media" -> "Dosya bilgileri:\\n" + parsed.optJSONObject("result")?.toString(2).orEmpty()
+                        else -> extracted.ifBlank { "İşlem tamamlandı." }
+                    }
+                    return JSONObject().apply {
+                        put("success", true)
+                        put("answer", answer)
+                        put("routing", "media-engine")
+                    }
+                }
                 val disposition = response.header("Content-Disposition").orEmpty()
                 val returnedName = Regex("""filename\*?=(?:UTF-8''|")?([^";]+)""", RegexOption.IGNORE_CASE).find(disposition)?.groupValues?.getOrNull(1)?.trim('"') ?: "VT-AI-duzenlenmis-dosya"
                 val contentType = response.header("Content-Type")?.substringBefore(";") ?: "application/octet-stream"
