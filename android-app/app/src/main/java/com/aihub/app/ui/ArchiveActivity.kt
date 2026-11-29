@@ -12,6 +12,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.activity.result.contract.ActivityResultContracts
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import com.aihub.app.archive.ArchiveStore
@@ -28,6 +32,12 @@ class ArchiveActivity : AppCompatActivity() {
     private var allEntries: List<File> = emptyList()
     private var selectedCategory = "Tümü"
     private lateinit var currentDir: File
+    private val backupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) exportArchive(uri)
+    }
+    private val restoreLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) restoreArchive(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,6 +54,14 @@ class ArchiveActivity : AppCompatActivity() {
         val create = actionText("＋ Klasör oluştur") { createFolder() }
         actions.addView(create, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(actions)
+        val backupActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        backupActions.addView(actionText("⬇ ZIP yedeği oluştur") {
+            backupLauncher.launch("VT-AI-Arsiv-Yedegi.zip")
+        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
+        backupActions.addView(actionText("⬆ Yedekten geri yükle") {
+            restoreLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        root.addView(backupActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(6) })
         pathLabel = TextView(this).apply {
             textSize = 12f; setTextColor(0xff667085.toInt()); setPadding(0, dp(2), 0, dp(8))
         }
@@ -138,6 +156,60 @@ class ArchiveActivity : AppCompatActivity() {
             }
             row.addView(title); row.addView(detail)
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+    }
+
+    private fun exportArchive(uri: Uri) {
+        try {
+            val root = ArchiveStore.directory(this)
+            contentResolver.openOutputStream(uri)?.use { output ->
+                ZipOutputStream(output).use { zip ->
+                    root.walkTopDown().filter { it != root }.forEach { file ->
+                        val relative = file.relativeTo(root).invariantSeparatorsPath
+                        val entryName = if (file.isDirectory) "$relative/" else relative
+                        zip.putNextEntry(ZipEntry(entryName))
+                        if (file.isFile) file.inputStream().use { input -> input.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                }
+            } ?: run { toast("Yedek dosyası oluşturulamadı."); return }
+            toast("Arşiv ZIP olarak yedeklendi.")
+        } catch (e: Exception) {
+            toast("Yedekleme başarısız: ${e.localizedMessage ?: "Bilinmeyen hata"}")
+        }
+    }
+
+    private fun restoreArchive(uri: Uri) {
+        var restored = 0
+        var skipped = 0
+        try {
+            val root = ArchiveStore.directory(this).canonicalFile
+            contentResolver.openInputStream(uri)?.use { input ->
+                ZipInputStream(input).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        val target = File(root, entry.name).canonicalFile
+                        if (target.path != root.path && !target.path.startsWith(root.path + File.separator)) {
+                            zip.closeEntry()
+                            continue
+                        }
+                        if (entry.isDirectory) {
+                            target.mkdirs()
+                        } else if (target.exists()) {
+                            skipped++
+                        } else {
+                            target.parentFile?.mkdirs()
+                            target.outputStream().use { output -> zip.copyTo(output) }
+                            restored++
+                        }
+                        zip.closeEntry()
+                    }
+                }
+            } ?: run { toast("Yedek dosyası okunamadı."); return }
+            refresh()
+            toast("$restored dosya geri yüklendi. $skipped mevcut dosya atlandı.")
+        } catch (e: Exception) {
+            toast("Geri yükleme başarısız: ${e.localizedMessage ?: "Bilinmeyen hata"}")
         }
     }
 
