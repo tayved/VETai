@@ -625,7 +625,7 @@ const CODE_MIME: Record<string,string> = {
 };
 
 async function generateCodeFile(env: Env, instruction: string, source?: OriginalAttachment): Promise<{ filename:string; mimeType:string; data:string; summary:string }> {
-  const requestedExt = source?.ext || (instruction.match(/\\b(py|python|js|javascript|ts|typescript|kt|kotlin|java|html|css|sql|json|go|rust|php|csharp|c\\+\\+)\\b/i)?.[1]?.toLowerCase() || "py");
+  const requestedExt = source?.ext || (instruction.match(/\b(py|python|js|javascript|ts|typescript|kt|kotlin|java|html|css|sql|json|go|rust|php|csharp|c\+\+)\b/i)?.[1]?.toLowerCase() || "py");
   const ext = requestedExt === "python" ? "py" : requestedExt === "javascript" ? "js" : requestedExt === "typescript" ? "ts" : requestedExt === "kotlin" ? "kt" : requestedExt === "rust" ? "rs" : requestedExt === "csharp" ? "cs" : requestedExt;
   const filename = source?.name || ("VT-AI-olusturulan-kod." + (CODE_EXTENSIONS.has(ext) ? ext : "py"));
   const original = source ? new TextDecoder().decode(source.bytes).slice(0,120000) : "";
@@ -641,9 +641,9 @@ Yalnızca dosyanın TAM ve çalışır kaynak kodunu döndür. Markdown kod çit
   for (const provider of providers) {
     try {
       let code = (await callProvider(env,provider,prompt)).trim();
-      code = code.replace(/^\`\`\`[a-zA-Z0-9_+-]*\\s*/, "").replace(/\\s*\`\`\`$/, "").trim();
+      code = code.replace(/^\`\`\`[a-zA-Z0-9_+-]*\s*/, "").replace(/\s*\`\`\`$/, "").trim();
       if (!code || code.length > 500000) throw new Error("Üretilen kod boş veya 500 KB sınırını aşıyor.");
-      const bytes = new TextEncoder().encode(code + "\\n");
+      const bytes = new TextEncoder().encode(code + "\n");
       return { filename, mimeType: CODE_MIME[ext] || "text/plain", data: bytesToBase64(bytes), summary: source ? "Kod dosyası güncellendi. Değişiklikleri uygulamadan önce test etmeni öneririm." : "Kod dosyası oluşturuldu. Çalıştırmadan önce kendi ortamında test et." };
     } catch(e) { errors.push(provider + ": " + (e instanceof Error ? e.message : "bilinmeyen hata")); }
   }
