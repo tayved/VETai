@@ -489,12 +489,16 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             appendToChat("$count hatırlatma iptal edildi.\\n\\n")
             return true
         }
-        val hasReminderIntent = listOf("hatırlat", "hatırlatıcı", "alarm kur", "alarm çal", "uyar").any { normalized.contains(it) }
+        // Alarm/hatırlatma komutlarını Gemini'ye göndermeden önce yerel olarak yakala.
+        val hasReminderIntent = normalized.contains("hatırlat") ||
+            normalized.contains("hatırlatıcı") ||
+            normalized.contains("uyar") ||
+            (normalized.contains("alarm") && listOf("kur", "başlat", "çal", "çaldır", "oluştur", "ayarla").any { normalized.contains(it) })
         if (!hasReminderIntent) return false
 
         val now = System.currentTimeMillis()
         val numberWords = mapOf("bir" to 1L, "iki" to 2L, "üç" to 3L, "uc" to 3L, "dört" to 4L, "dort" to 4L, "beş" to 5L, "bes" to 5L, "altı" to 6L, "alti" to 6L, "yedi" to 7L, "sekiz" to 8L, "dokuz" to 9L, "on" to 10L, "yarım" to 30L, "yarim" to 30L)
-        val relative = Regex("""(\\d+|bir|iki|üç|uc|dört|dort|beş|bes|altı|alti|yedi|sekiz|dokuz|on|yarım|yarim)\\s*(dakika|dk|saat)\\s+sonra""").find(normalized)
+        val relative = Regex("""(\d+|bir|iki|üç|uc|dört|dort|beş|bes|altı|alti|yedi|sekiz|dokuz|on|yarım|yarim)\s*(dakika|dk|saat)\s+sonra""").find(normalized)
         val triggerAt = if (relative != null) {
             val amount = relative.groupValues[1].toLongOrNull() ?: numberWords[relative.groupValues[1]] ?: return false
             val multiplier = if (relative.groupValues[2] == "saat") 60L * 60L * 1000L else 60L * 1000L
@@ -519,9 +523,9 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (triggerAt <= now) return false
 
         var reminderText = message
-            .replace(Regex("""(?i)\d+\s*(dakika|dk|saat)\s+sonra"""), "")
+            .replace(Regex("""(?i)(?:\d+|bir|iki|üç|uc|dört|dort|beş|bes|altı|alti|yedi|sekiz|dokuz|on|yarım|yarim)\s*(dakika|dk|saat)\s+sonra"""), "")
             .replace(Regex("""(?i)(?:yarın|bugün)?\s*(?:saat\s*)?\d{1,2}(?:[:.]\d{2})?"""), "")
-            .replace(Regex("""(?i)\b(bana|beni|lütfen|alarm|kur|çalar|çal|hatırlat|hatırlatıcı|uyar|et|eder misin|eder misiniz)\b"""), "")
+            .replace(Regex("""(?i)(bana|beni|lütfen|sesli|alarm\w*|kur|başlat\w*|çalar|çal|çaldır\w*|hatırlat\w*|uyar\w*|et|eder misin|eder misiniz)"""), "")
             .replace(Regex("""\s+"""), " ")
             .trim(' ', '.', ',', '!', '?')
         if (reminderText.isBlank()) reminderText = "Hatırlatma zamanı."
