@@ -98,12 +98,9 @@ class FileActivity : AppCompatActivity() {
                     val dataArray = JSONArray()
                     rows.forEach { row -> dataArray.put(JSONArray(row)) }
                     val sheets = JSONArray().put(JSONObject().put("name", "Sayfa1").put("data", dataArray))
-                    val key = ApiClient.createExcel(filename, sheets)
-                    binding.tvFileResult.text = "✅ Excel oluşturuldu\nAnahtar: $key"
-                    binding.btnDownloadFile.visibility = View.VISIBLE
-                    binding.btnDownloadFile.setOnClickListener {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ApiClient.getFileUrl(key))))
-                    }
+                    val result = ApiClient.createExcel(filename, sheets)
+                    saveGeneratedFile(result)
+                    binding.tvFileResult.text = "✅ Excel dosyası oluşturuldu ve İndirilenler klasörüne kaydedildi: ${result.optString("filename")}"
                 } catch (e: Exception) { binding.tvFileResult.text = "❌ Hata: ${e.message}" }
                 finally { binding.progressBarFile.visibility = View.GONE }
             }
@@ -117,12 +114,9 @@ class FileActivity : AppCompatActivity() {
             binding.progressBarFile.visibility = View.VISIBLE
             lifecycleScope.launch {
                 try {
-                    val key = ApiClient.createWord(filename, title, content.split("\n"))
-                    binding.tvFileResult.text = "✅ Word oluşturuldu\nAnahtar: $key"
-                    binding.btnDownloadFile.visibility = View.VISIBLE
-                    binding.btnDownloadFile.setOnClickListener {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ApiClient.getFileUrl(key))))
-                    }
+                    val result = ApiClient.createWord(filename, title, content.split("\n"))
+                    saveGeneratedFile(result)
+                    binding.tvFileResult.text = "✅ Word belgesi oluşturuldu ve İndirilenler klasörüne kaydedildi: ${result.optString("filename")}"
                 } catch (e: Exception) { binding.tvFileResult.text = "❌ Hata: ${e.message}" }
                 finally { binding.progressBarFile.visibility = View.GONE }
             }
@@ -138,16 +132,23 @@ class FileActivity : AppCompatActivity() {
             binding.progressBarFile.visibility = View.VISIBLE
             lifecycleScope.launch {
                 try {
-                    val key = ApiClient.aiGenerateFile(filename, topic, fileType)
-                    binding.tvFileResult.text = "✅ AI dosyası oluşturuldu\nAnahtar: $key"
-                    binding.btnDownloadFile.visibility = View.VISIBLE
-                    binding.btnDownloadFile.setOnClickListener {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ApiClient.getFileUrl(key))))
-                    }
+                    val result = ApiClient.aiGenerateFile(filename, topic, fileType)
+                    saveGeneratedFile(result)
+                    binding.tvFileResult.text = "✅ AI dosyası oluşturuldu ve İndirilenler klasörüne kaydedildi: ${result.optString("filename")}"
                 } catch (e: Exception) { binding.tvFileResult.text = "❌ Hata: ${e.message}" }
                 finally { binding.progressBarFile.visibility = View.GONE }
             }
         }
+    }
+
+    private fun saveGeneratedFile(result: JSONObject) {
+        val filename = result.optString("filename").ifBlank { "VT-AI-olusturulan-dosya" }
+        val mimeType = result.optString("contentType").ifBlank { "application/octet-stream" }
+        val encoded = result.optString("content")
+        if (encoded.isBlank()) throw IllegalStateException("Sunucu dosya içeriği döndürmedi.")
+        val bytes = Base64.decode(encoded, Base64.DEFAULT)
+        if (bytes.isEmpty()) throw IllegalStateException("Oluşturulan dosya boş.")
+        saveToDownloads(filename, mimeType, bytes)
     }
 
     private fun processSelectedMedia() {
