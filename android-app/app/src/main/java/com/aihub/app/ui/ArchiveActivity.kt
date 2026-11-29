@@ -25,6 +25,8 @@ class ArchiveActivity : AppCompatActivity() {
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
     private var allFiles: List<File> = emptyList()
+    private var selectedCategory = "Tümü"
+    private lateinit var info: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,11 +42,22 @@ class ArchiveActivity : AppCompatActivity() {
             setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
         }
         root.addView(search, LinearLayout.LayoutParams(-1, -2))
-        val info = TextView(this).apply {
+        val filters = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Tümü", "Belgeler", "PDF", "Görseller", "Ses", "Video", "Diğer").forEach { category ->
+            val chip = TextView(this).apply {
+                text = category; textSize = 12f
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                isClickable = true; isFocusable = true
+                setOnClickListener { selectedCategory = category; render(search.text?.toString().orEmpty()) }
+            }
+            filterRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+        }
+        filters.addView(filterRow)
+        root.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        info = TextView(this).apply {
             text = "VT AI ile oluşturduğun veya düzenlediğin dosyalar burada saklanır."
-            textSize = 13f
-            setTextColor(0xff667085.toInt())
-            setPadding(0, dp(4), 0, dp(8))
+            textSize = 12f; setTextColor(0xff667085.toInt()); setPadding(0, dp(4), 0, dp(8))
         }
         root.addView(info)
         val scroll = ScrollView(this)
@@ -69,10 +82,12 @@ class ArchiveActivity : AppCompatActivity() {
 
     private fun render(query: String) {
         list.removeAllViews()
-        val filtered = allFiles.filter { it.name.contains(query, ignoreCase = true) }
+        val filtered = allFiles.filter { file -> file.name.contains(query, ignoreCase = true) && (selectedCategory == "Tümü" || category(file) == selectedCategory) }
+        val totalBytes = allFiles.sumOf { it.length() }
+        info.text = "${allFiles.size} dosya  •  ${android.text.format.Formatter.formatShortFileSize(this, totalBytes)} kullanılıyor"
         if (filtered.isEmpty()) {
             val empty = TextView(this).apply {
-                text = if (allFiles.isEmpty()) "Arşiv henüz boş. VT AI ile bir dosya oluşturduğunda veya düzenlediğinde burada görünecek." else "Aramanızla eşleşen dosya bulunamadı."
+                text = if (allFiles.isEmpty()) "Arşiv henüz boş. VT AI ile bir dosya oluşturduğunda veya düzenlediğinde burada görünecek." else "Bu kategori veya aramayla eşleşen dosya bulunamadı."
                 textSize = 15f
                 gravity = Gravity.CENTER
                 setPadding(dp(20), dp(36), dp(20), dp(36))
@@ -130,6 +145,15 @@ class ArchiveActivity : AppCompatActivity() {
                 if (file.delete()) Toast.makeText(this, "Dosya arşivden silindi.", Toast.LENGTH_SHORT).show()
                 refresh()
             }.show()
+    }
+
+    private fun category(file: File): String = when (file.extension.lowercase(Locale.ROOT)) {
+        "pdf" -> "PDF"
+        "doc", "docx", "odt", "rtf", "xls", "xlsx", "csv", "ods", "ppt", "pptx", "odp", "txt", "md" -> "Belgeler"
+        "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic" -> "Görseller"
+        "mp3", "wav", "m4a", "aac", "ogg", "flac" -> "Ses"
+        "mp4", "mov", "webm", "avi", "mkv" -> "Video"
+        else -> "Diğer"
     }
 
     private fun icon(name: String): String = when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
