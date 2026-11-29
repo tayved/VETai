@@ -1,4 +1,5 @@
 name: Build User Project
+run-name: VT AI build ${{ inputs.release_tag || inputs.target }}
 
 on:
   workflow_dispatch:
