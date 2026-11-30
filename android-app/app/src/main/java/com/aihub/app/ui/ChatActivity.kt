@@ -1045,11 +1045,11 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         // Türkçe büyük/küçük I farkını gider; komutun farklı yazımlarını da tanı.
         val normalized = message.trim().lowercase(Locale("tr", "TR")).replace('ı', 'i')
         val command = Regex(
-            """(?:internette|internetten|internet'te|internet'ten|webde|web'de|google'da|googleda)\s+(?:(?:canli|guncel)\s+)?(?:arama\s+yap|arastirma\s+yap|arastir|ara|bul)""",
+            """(?:internette|internetten|internet'te|internet'ten|webde|web'de|google'da|googleda)\s+(?:(?:canlı|canli|güncel|guncel)\s+)?(?:arama\s+yap|arastirma\s+yap|arastir|ara|bul)""",
             RegexOption.IGNORE_CASE
         )
         val leading = Regex(
-            """^\s*(?:vt\s*ai[, :]\s*)?(?:internette|internetten|internet'te|internet'ten|webde|web'de|google'da|googleda)\s+(?:(?:canli|guncel)\s+)?(?:arama\s+yap|arastirma\s+yap|arastir|ara|bul)\s*[:：-]?\s*(.+?)\s*[.!?]*$""",
+            """^\s*(?:vt\s*ai[, :]\s*)?(?:internette|internetten|internet'te|internet'ten|webde|web'de|google'da|googleda)\s+(?:(?:canlı|canli|güncel|guncel)\s+)?(?:arama\s+yap|arastirma\s+yap|arastir|ara|bul)\s*[:：-]?\s*(.+?)\s*[.!?]*$""",
             RegexOption.IGNORE_CASE
         )
         val leadingMatch = leading.find(normalized)
@@ -1059,7 +1059,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         // "Ankara'daki su kesintisini internetten ara" gibi cümle sonundaki komutlar.
         val trailing = Regex(
-            """^(.+?)\s+(?:internette|internetten|internet'te|internet'ten|webde|web'de|google'da|googleda)\s+(?:(?:canli|guncel)\s+)?(?:arama\s+yap|arastirma\s+yap|arastir|ara|bul)\s*[?.!]*$""",
+            """^(.+?)\s+(?:internette|internetten|internet'te|internet'ten|webde|web'de|google'da|googleda)\s+(?:(?:canlı|canli|güncel|guncel)\s+)?(?:arama\s+yap|arastirma\s+yap|arastir|ara|bul)\s*[?.!]*$""",
             RegexOption.IGNORE_CASE
         )
         val trailingMatch = trailing.find(normalized)
