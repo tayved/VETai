@@ -144,10 +144,15 @@ class MediaActivity : AppCompatActivity() {
         videoView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         buildFullscreenOverlay()
 
-        // Use a fixed teal tint for both play buttons, including their pressed state.
-        val playTint = ColorStateList.valueOf(0xFF087F9D.toInt())
-        playButton.backgroundTintList = playTint
-        findViewById<Button>(R.id.btnVideoPlayPause).backgroundTintList = playTint
+        // Use a custom drawable instead of the theme Button background.
+        // This removes the orange pressed/ripple state on different Android skins.
+        listOf(playButton, findViewById<Button>(R.id.btnVideoPlayPause)).forEach { button ->
+            button.backgroundTintList = null
+            button.setBackgroundResource(R.drawable.play_button_background)
+            button.foreground = null
+            button.stateListAnimator = null
+            button.elevation = 0f
+        }
 
         findViewById<Button>(R.id.tabImages).setOnClickListener { selectTab(TAB_IMAGES) }
         findViewById<Button>(R.id.tabAudio).setOnClickListener { selectTab(TAB_AUDIO) }
