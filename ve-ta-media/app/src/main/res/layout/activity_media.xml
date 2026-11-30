@@ -160,7 +160,7 @@
         <Button android:id="@+id/btnVideoFullscreen" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="⛶" android:textSize="22sp" android:contentDescription="Tam ekran"/>
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingEnd="6dp">
-            <Button android:id="@+id/btnVideoMute" android:layout_width="48dp" android:layout_height="44dp" android:text="🔊" android:textSize="18sp" android:contentDescription="Video sesini kapat veya aç"/>
+            <Button android:id="@+id/btnVideoMute" android:layout_width="48dp" android:layout_height="44dp" android:text="" android:textSize="18sp" android:gravity="center" android:contentDescription="Video sesini kapat veya aç"/>
             <SeekBar android:id="@+id/seekVideoVolume" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:max="100" android:progress="100" android:contentDescription="Video ses seviyesi"/>
         </LinearLayout>
     </LinearLayout>
