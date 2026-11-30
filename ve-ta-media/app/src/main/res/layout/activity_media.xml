@@ -140,7 +140,7 @@
     </LinearLayout>
     <LinearLayout android:id="@+id/audioControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="5dp" android:visibility="gone">
         <Button android:id="@+id/btnPrevious" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="⏮" android:textSize="22sp" android:contentDescription="Önceki"/>
-        <Button android:id="@+id/btnPlayPause" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1.25" android:text="▶" android:textSize="24sp" android:backgroundTint="#087F9D" android:contentDescription="Oynat veya duraklat"/>
+        <Button android:id="@+id/btnPlayPause" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1.25" android:text="▶" android:textSize="24sp" android:contentDescription="Oynat veya duraklat"/>
         <Button android:id="@+id/btnStop" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="■" android:textSize="22sp" android:contentDescription="Durdur"/>
         <Button android:id="@+id/btnNext" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="⏭" android:textSize="22sp" android:contentDescription="Sonraki"/>
         <Button android:id="@+id/btnMute" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="🔊" android:textSize="20sp" android:contentDescription="Sesi aç veya kapat"/>
