@@ -168,6 +168,9 @@
     </LinearLayout>
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="DOSYALAR"
         android:textColor="#54D8F0" android:textStyle="bold" android:textSize="12sp" android:padding="7dp"/>
+    <EditText android:id="@+id/imageSearch" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" android:hint="Resimlerde ara..." android:singleLine="true" android:textColor="#F2F7FF" android:textColorHint="#9DB7D4" android:backgroundTint="#37D6C0" android:paddingStart="12dp" android:paddingEnd="12dp"/>
+    <EditText android:id="@+id/audioSearch" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" android:hint="Parça veya sanatçı ara..." android:singleLine="true" android:textColor="#F2F7FF" android:textColorHint="#9DB7D4" android:backgroundTint="#37D6C0" android:paddingStart="12dp" android:paddingEnd="12dp" android:visibility="gone"/>
+    <EditText android:id="@+id/videoSearch" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" android:hint="Videolarda ara..." android:singleLine="true" android:textColor="#F2F7FF" android:textColorHint="#9DB7D4" android:backgroundTint="#37D6C0" android:paddingStart="12dp" android:paddingEnd="12dp" android:visibility="gone"/>
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.7" android:background="#0D1A2A">
         <LinearLayout android:id="@+id/mediaList" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
     </ScrollView>
