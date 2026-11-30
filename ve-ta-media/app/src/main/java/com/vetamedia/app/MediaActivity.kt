@@ -144,14 +144,24 @@ class MediaActivity : AppCompatActivity() {
         videoView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         buildFullscreenOverlay()
 
-        // Use a custom drawable instead of the theme Button background.
-        // This removes the orange pressed/ripple state on different Android skins.
-        listOf(playButton, findViewById<Button>(R.id.btnVideoPlayPause)).forEach { button ->
-            button.backgroundTintList = null
-            button.setBackgroundResource(R.drawable.play_button_background)
-            button.foreground = null
-            button.stateListAnimator = null
-            button.elevation = 0f
+        // Apply one raised, non-orange style to every audio/video playback control.
+        val playbackControlIds = intArrayOf(
+            R.id.btnPlayPause, R.id.btnPrevious, R.id.btnStop, R.id.btnNext, R.id.btnMute,
+            R.id.btnVideoPlayPause, R.id.btnVideoStop, R.id.btnVideoFullscreen
+        )
+        playbackControlIds.forEach { id ->
+            findViewById<Button>(id).apply {
+                backgroundTintList = null
+                setBackgroundResource(R.drawable.play_button_background)
+                foreground = null
+                stateListAnimator = null
+                elevation = 6f * resources.displayMetrics.density
+                translationZ = 2f * resources.displayMetrics.density
+                minHeight = (54 * resources.displayMetrics.density).toInt()
+                textSize = if (id == R.id.btnPlayPause || id == R.id.btnVideoPlayPause) 30f else 24f
+                setTextColor(android.graphics.Color.WHITE)
+                isAllCaps = false
+            }
         }
 
         findViewById<Button>(R.id.tabImages).setOnClickListener { selectTab(TAB_IMAGES) }
@@ -705,7 +715,14 @@ class MediaActivity : AppCompatActivity() {
         bottom.addView(times)
         val actions = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER }
         fullscreenPlay = Button(this).apply {
-            text = "▶"; textSize = 22f
+            backgroundTintList = null
+            setBackgroundResource(R.drawable.play_button_background)
+            foreground = null
+            stateListAnimator = null
+            elevation = 6f * dp
+            translationZ = 2f * dp
+            setTextColor(android.graphics.Color.WHITE)
+            text = "▶"; textSize = 30f
             setOnClickListener { player?.let { if (it.isPlaying) it.pause() else it.play(); text = if (it.isPlaying) "⏸" else "▶" } }
         }
         val stop = Button(this).apply { text = "■"; textSize = 22f; setOnClickListener { player?.pause(); player?.seekTo(0); fullscreenSeek.progress = 0; fullscreenCurrent.text = "0:00"; fullscreenPlay.text = "▶" } }
