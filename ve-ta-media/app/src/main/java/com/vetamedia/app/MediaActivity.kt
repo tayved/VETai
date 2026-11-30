@@ -205,6 +205,7 @@ class MediaActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnVideoPrevious).setOnClickListener { queueVideoNavigation(-1) }
         findViewById<Button>(R.id.btnVideoNext).setOnClickListener { queueVideoNavigation(1) }
         findViewById<Button>(R.id.btnVideoMute).setOnClickListener { toggleVideoMute() }
+        updateVideoMuteIcon(false)
         findViewById<Button>(R.id.btnVideoStop).setOnClickListener {
             stopAllPlayback(clearMedia = false)
             findViewById<Button>(R.id.btnVideoPlayPause).text = "▶"
@@ -538,14 +539,24 @@ class MediaActivity : AppCompatActivity() {
         handler.postDelayed({ updatePlaybackButtons() }, 120L)
     }
 
+
+    private fun updateVideoMuteIcon(muted: Boolean) {
+        val button = findViewById<Button>(R.id.btnVideoMute)
+        val icon = if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up
+        button.text = ""
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+        button.compoundDrawablePadding = 0
+        button.contentDescription = if (muted) "Video sesini aç" else "Video sesini kapat"
+    }
+
     private fun toggleVideoMute() {
         val exo = player ?: return
         if (exo.volume > 0f) {
             exo.volume = 0f
-            findViewById<Button>(R.id.btnVideoMute).text = "🔇"
+            updateVideoMuteIcon(true)
         } else {
             exo.volume = videoVolume.progress.coerceAtLeast(1) / 100f
-            findViewById<Button>(R.id.btnVideoMute).text = "🔊"
+            updateVideoMuteIcon(false)
         }
     }
 
