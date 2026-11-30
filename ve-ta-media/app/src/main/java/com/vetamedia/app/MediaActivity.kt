@@ -636,12 +636,16 @@ class MediaActivity : AppCompatActivity() {
             equalizer = Equalizer(0, session).apply {
                 enabled = true
                 for (i in 0 until numberOfBands.toInt()) {
-                    val center = getCenterFreq(i.toShort()).toInt() / 1000
-                    val target = equalizerFrequencies.indices.minByOrNull { kotlin.math.abs(equalizerFrequencies[it] - center) } ?: 0
-                    if (kotlin.math.abs(equalizerFrequencies[target] - center) <= maxOf(35, center / 2)) {
-                        val range = bandLevelRange
-                        setBandLevel(i.toShort(), (equalizerLevels[target] * 100).coerceIn(range[0].toInt(), range[1].toInt()).toShort())
+                    val center = (getCenterFreq(i.toShort()).toInt() / 1000).coerceAtLeast(1)
+                    val closest = equalizerFrequencies.indices
+                        .sortedBy { kotlin.math.abs(kotlin.math.ln(equalizerFrequencies[it].toDouble() / center.toDouble())) }
+                        .take(2)
+                    val weights = closest.map {
+                        1.0 / (kotlin.math.abs(kotlin.math.ln(equalizerFrequencies[it].toDouble() / center.toDouble())) + 0.001)
                     }
+                    val weightedDb = closest.indices.sumOf { equalizerLevels[closest[it]] * weights[it] } / weights.sum()
+                    val range = bandLevelRange
+                    setBandLevel(i.toShort(), (weightedDb * 100.0).toInt().coerceIn(range[0].toInt(), range[1].toInt()).toShort())
                 }
             }
         } catch (_: Exception) { equalizer = null }
