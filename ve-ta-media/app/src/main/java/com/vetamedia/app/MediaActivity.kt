@@ -218,6 +218,7 @@ class MediaActivity : AppCompatActivity() {
         handler.post(progressTask)
         if (hasMediaPermission()) loadMedia() else requestMediaPermission()
         selectTab(TAB_IMAGES)
+        applyOrientationLayout(resources.configuration.orientation)
         handleIncomingIntent(intent)
     }
 
@@ -666,6 +667,21 @@ class MediaActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        applyOrientationLayout(newConfig.orientation)
+    }
+
+    private fun applyOrientationLayout(orientation: Int) {
+        val landscape = orientation == Configuration.ORIENTATION_LANDSCAPE
+        val root = findViewById<LinearLayout>(R.id.rootLayout)
+        val filesScroll = list.parent as View
+        filesScroll.visibility = if (landscape) View.GONE else View.VISIBLE
+        val filesIndex = root.indexOfChild(filesScroll)
+        if (filesIndex > 0) root.getChildAt(filesIndex - 1).visibility = if (landscape) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.mediaViewerFrame).layoutParams =
+            findViewById<View>(R.id.mediaViewerFrame).layoutParams.apply {
+                height = 0
+                (this as LinearLayout.LayoutParams).weight = if (landscape) 1.65f else 1.1f
+            }
         window.decorView.post {
             videoView.requestLayout()
             imagePreview.requestLayout()
