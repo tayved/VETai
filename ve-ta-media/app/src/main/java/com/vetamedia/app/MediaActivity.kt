@@ -113,10 +113,19 @@ class MediaActivity : AppCompatActivity() {
             }
         }
         findViewById<Button>(R.id.btnStop).setOnClickListener {
+            // Stop means pause and rewind. ExoPlayer.stop() returns it to IDLE,
+            // so a later play() alone cannot resume without preparing again.
             if (fallbackActive) {
-                fallbackPlayer?.pause()
-                fallbackPlayer?.seekTo(0)
-            } else player?.stop()
+                fallbackPlayer?.let { mp ->
+                    if (mp.isPlaying) mp.pause()
+                    mp.seekTo(0)
+                }
+            } else {
+                player?.let { exo ->
+                    exo.pause()
+                    exo.seekTo(0)
+                }
+            }
             position.progress = 0
             currentTime.text = "0:00"
             playButton.text = "▶"
