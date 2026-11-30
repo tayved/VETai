@@ -20,7 +20,7 @@
         </LinearLayout>
         <LinearLayout android:id="@+id/audioPanel" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_horizontal" android:padding="6dp" android:background="#101F33" android:visibility="gone">
             <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:padding="6dp" android:background="#0B1928">
-                <ImageView android:id="@+id/artistArtwork" android:layout_width="92dp" android:layout_height="match_parent" android:scaleType="centerCrop" android:contentDescription="Sanatçı görseli" android:background="#142A40"/>
+                <ImageView android:id="@+id/artistArtwork" android:layout_width="150dp" android:layout_height="match_parent" android:scaleType="centerCrop" android:contentDescription="Sanatçı görseli" android:background="#142A40"/>
                 <TextView android:id="@+id/tvTrackInfo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="8dp" android:text="Bir müzik seçin" android:textColor="#F2F7FF" android:textStyle="bold" android:textSize="15sp" android:maxLines="4"/>
             </LinearLayout>
 
