@@ -48,6 +48,7 @@ class MediaActivity : AppCompatActivity() {
     private var fallbackPlayer: MediaPlayer? = null
     private var fallbackActive = false
     private var currentAudio = -1
+    private var currentVideo = -1
     private var currentAudioUri: Uri? = null
     private var selectedAudioDurationMs = 0L
     private var currentTab = TAB_IMAGES
@@ -83,12 +84,18 @@ class MediaActivity : AppCompatActivity() {
     private lateinit var durationText: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAudioIndex: Int? = null
+    private var pendingVideoIndex: Int? = null
     // Invalidates delayed fallback preparations whenever playback changes.
     private var playbackGeneration: Long = 0L
     private val audioNavigationTask = Runnable {
         val target = pendingAudioIndex
         pendingAudioIndex = null
         if (target != null && target in audios.indices) playAudio(target)
+    }
+    private val videoNavigationTask = Runnable {
+        val target = pendingVideoIndex
+        pendingVideoIndex = null
+        if (target != null && target in videos.indices) playVideo(target)
     }
     private val bars by lazy { (1..10).map { findViewById<View>(resources.getIdentifier("bar$it", "id", packageName)) } }
     private val animators = mutableListOf<ValueAnimator>()
@@ -155,7 +162,8 @@ class MediaActivity : AppCompatActivity() {
         // Apply one raised, non-orange style to every audio/video playback control.
         val playbackControlIds = intArrayOf(
             R.id.btnPlayPause, R.id.btnPrevious, R.id.btnStop, R.id.btnNext, R.id.btnMute,
-            R.id.btnVideoPlayPause, R.id.btnVideoStop, R.id.btnVideoFullscreen
+            R.id.btnVideoPrevious, R.id.btnVideoPlayPause, R.id.btnVideoStop, R.id.btnVideoNext,
+            R.id.btnVideoMute, R.id.btnVideoFullscreen
         )
         playbackControlIds.forEach { id ->
             findViewById<Button>(id).apply {
@@ -181,14 +189,7 @@ class MediaActivity : AppCompatActivity() {
         findViewById<Button>(R.id.tabImages).setOnClickListener { selectTab(TAB_IMAGES) }
         findViewById<Button>(R.id.tabAudio).setOnClickListener { selectTab(TAB_AUDIO) }
         findViewById<Button>(R.id.tabVideo).setOnClickListener { selectTab(TAB_VIDEO) }
-        playButton.setOnClickListener {
-            if (fallbackActive) {
-                fallbackPlayer?.let { mp -> if (mp.isPlaying) mp.pause() else mp.start() }
-                updateAudioButtons()
-            } else {
-                player?.let { p -> if (p.isPlaying) p.pause() else p.play() }
-            }
-        }
+        playButton.setOnClickListener { togglePlayback() }
         findViewById<Button>(R.id.btnStop).setOnClickListener {
             // Stop every possible audio engine, not just whichever one the UI
             // currently believes is active.
@@ -200,12 +201,10 @@ class MediaActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnPrevious).setOnClickListener { queueAudioNavigation(-1) }
         findViewById<Button>(R.id.btnNext).setOnClickListener { queueAudioNavigation(1) }
         findViewById<Button>(R.id.btnMute).setOnClickListener { toggleMute() }
-        findViewById<Button>(R.id.btnVideoPlayPause).setOnClickListener {
-            player?.let { p ->
-                if (p.isPlaying) p.pause() else p.play()
-                findViewById<Button>(R.id.btnVideoPlayPause).text = if (p.isPlaying) "⏸" else "▶"
-            }
-        }
+        findViewById<Button>(R.id.btnVideoPlayPause).setOnClickListener { togglePlayback() }
+        findViewById<Button>(R.id.btnVideoPrevious).setOnClickListener { queueVideoNavigation(-1) }
+        findViewById<Button>(R.id.btnVideoNext).setOnClickListener { queueVideoNavigation(1) }
+        findViewById<Button>(R.id.btnVideoMute).setOnClickListener { toggleVideoMute() }
         findViewById<Button>(R.id.btnVideoStop).setOnClickListener {
             stopAllPlayback(clearMedia = false)
             findViewById<Button>(R.id.btnVideoPlayPause).text = "▶"
@@ -350,12 +349,13 @@ class MediaActivity : AppCompatActivity() {
                 exo.volume = volume.progress / 100f
                 exo.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        if (currentTab == TAB_AUDIO && !fallbackActive) playButton.text = if (isPlaying) "⏸" else "▶"
+                        updatePlaybackButtons()
                         if (currentTab == TAB_AUDIO && !fallbackActive) {
                             if (isPlaying) { attachEqualizer(); startEqualizer() } else stopEqualizer()
                         }
                     }
                     override fun onPlaybackStateChanged(state: Int) {
+                        updatePlaybackButtons()
                         if (currentTab == TAB_AUDIO && !fallbackActive && state == Player.STATE_READY) {
                             val d = exo.duration
                             if (d > 0L && d < Long.MAX_VALUE / 2) {
@@ -513,10 +513,40 @@ class MediaActivity : AppCompatActivity() {
             else (72 * bitrate / sampleRate) + padding
     }
 
-    private fun updateAudioButtons() {
+    private fun updateAudioButtons() = updatePlaybackButtons()
+
+    private fun updatePlaybackButtons() {
         val playing = if (fallbackActive) fallbackPlayer?.isPlaying == true else player?.isPlaying == true
         playButton.text = if (playing) "⏸" else "▶"
-        if (playing) startEqualizer() else stopEqualizer()
+        if (::videoView.isInitialized) findViewById<Button>(R.id.btnVideoPlayPause).text = if (playing) "⏸" else "▶"
+        if (currentTab == TAB_AUDIO && playing) startEqualizer() else stopEqualizer()
+        playButton.isEnabled = true
+        if (::videoView.isInitialized) findViewById<Button>(R.id.btnVideoPlayPause).isEnabled = true
+        if (::fullscreenPlay.isInitialized) fullscreenPlay.text = if (playing) "⏸" else "▶"
+    }
+
+    private fun togglePlayback() {
+        try {
+            if (currentTab == TAB_AUDIO && fallbackActive) {
+                fallbackPlayer?.let { if (it.isPlaying) it.pause() else it.start() }
+            } else {
+                val exo = player ?: return
+                if (exo.isPlaying) exo.pause() else exo.play()
+            }
+        } catch (_: Exception) { }
+        updatePlaybackButtons()
+        handler.postDelayed({ updatePlaybackButtons() }, 120L)
+    }
+
+    private fun toggleVideoMute() {
+        val exo = player ?: return
+        if (exo.volume > 0f) {
+            exo.volume = 0f
+            findViewById<Button>(R.id.btnVideoMute).text = "🔇"
+        } else {
+            exo.volume = videoVolume.progress.coerceAtLeast(1) / 100f
+            findViewById<Button>(R.id.btnVideoMute).text = "🔊"
+        }
     }
 
     private fun hasMediaPermission(): Boolean {
@@ -610,19 +640,25 @@ class MediaActivity : AppCompatActivity() {
             list.addView(TextView(this).apply { text = "Bu kategoride dosya bulunamadı."; textSize = 15f; setTextColor(0xFFEAF5FF.toInt()); setPadding(18, 24, 18, 24) })
         }
         val highlightedAudio = if (currentTab == TAB_AUDIO) (pendingAudioIndex ?: currentAudio) else -1
+        val highlightedVideo = if (currentTab == TAB_VIDEO) (pendingVideoIndex ?: currentVideo) else -1
         items.forEachIndexed { index, item ->
             val isCurrentAudio = currentTab == TAB_AUDIO && index == highlightedAudio
+            val isCurrentVideo = currentTab == TAB_VIDEO && index == highlightedVideo
+            val isSelectedMedia = isCurrentAudio || isCurrentVideo
             list.addView(TextView(this).apply {
-                text = (when (currentTab) { TAB_IMAGES -> "▧  "; TAB_AUDIO -> if (isCurrentAudio) "♫  ▶  " else "♫  "; else -> "▶  " }) +
-                    item.name + if (item.duration > 0) "   •   ${formatTime(item.duration)}" else ""
+                text = (when (currentTab) {
+                    TAB_IMAGES -> "▧  "
+                    TAB_AUDIO -> if (isCurrentAudio) "♫  ▶  " else "♫  "
+                    else -> if (isCurrentVideo) "▶  ▸  " else "▶  "
+                }) + item.name + if (item.duration > 0) "   •   ${formatTime(item.duration)}" else ""
                 textSize = 14f
-                setTextColor(if (isCurrentAudio) 0xFFFFFFFF.toInt() else 0xFFEAF5FF.toInt())
+                setTextColor(if (isSelectedMedia) 0xFFFFFFFF.toInt() else 0xFFEAF5FF.toInt())
                 setPadding(16, 17, 16, 17)
-                if (isCurrentAudio) {
+                if (isSelectedMedia) {
                     setBackgroundColor(0xFF087F9D.toInt())
                     elevation = 3f * resources.displayMetrics.density
                     isSelected = true
-                    contentDescription = "Şu anda seçili parça: ${item.name}"
+                    contentDescription = if (isCurrentAudio) "Şu anda seçili parça: ${item.name}" else "Şu anda seçili video: ${item.name}"
                 } else {
                     setBackgroundResource(android.R.drawable.list_selector_background)
                 }
@@ -877,7 +913,9 @@ class MediaActivity : AppCompatActivity() {
     private fun stopAllPlayback(clearMedia: Boolean) {
         playbackGeneration++
         handler.removeCallbacks(audioNavigationTask)
+        handler.removeCallbacks(videoNavigationTask)
         pendingAudioIndex = null
+        pendingVideoIndex = null
 
         // Release the fallback engine first, then stop the shared ExoPlayer.
         // This prevents a late MediaPlayer prepare callback from overlapping it.
@@ -961,7 +999,34 @@ class MediaActivity : AppCompatActivity() {
     }
 
     private fun playVideo(item: MediaFile) {
-        startMedia(item, false)
+        val index = videos.indexOfFirst { it.uri == item.uri }
+        if (index >= 0) playVideo(index) else {
+            currentVideo = -1
+            pendingVideoIndex = null
+            showItems()
+            startMedia(item, false)
+        }
+    }
+
+    private fun playVideo(index: Int) {
+        if (index !in videos.indices) return
+        currentVideo = index
+        pendingVideoIndex = null
+        showItems()
+        startMedia(videos[index], false)
+        updatePlaybackButtons()
+    }
+
+    private fun queueVideoNavigation(direction: Int) {
+        if (currentTab != TAB_VIDEO || videos.isEmpty()) return
+        val base = pendingVideoIndex ?: currentVideo
+        val start = if (base in videos.indices) base else 0
+        val target = (start + direction).coerceIn(0, videos.lastIndex)
+        if (target == start) return
+        pendingVideoIndex = target
+        showItems()
+        handler.removeCallbacks(videoNavigationTask)
+        handler.postDelayed(videoNavigationTask, 250L)
     }
 
     private fun startEqualizer() {
