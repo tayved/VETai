@@ -1045,6 +1045,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val normalized = message.trim().lowercase(Locale("tr", "TR"))
         val prefixes = listOf(
             "internette ara", "internetten ara", "internette araştır", "internetten araştır",
+            "internette arama yap", "internetten arama yap", "internette araştırma yap", "internetten araştırma yap",
             "web'de ara", "webde ara", "web'de araştır", "webde araştır",
             "google'da ara", "googleda ara", "google'da araştır"
         )
@@ -1054,9 +1055,17 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val query = remainder.removePrefix(":").removePrefix("：").removePrefix("-").trim()
             return query.takeIf { it.isNotBlank() }
         }
-        val intent = Regex("""(?iu)(?:internette|internetten|web(?:'de|de)|google(?:'da|da))\s+(?:ara|araştır|araştırma yap)\s*[:：-]?\s*(.+)$""")
-        val match = intent.find(message.trim())
-        return match?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+        val patterns = listOf(
+            Regex("""(?iu)(?:internette|internetten|web(?:'de|de)|google(?:'da|da))\s+(?:ara|araştır|arama yap|araştırma yap|bul)\s*[:：-]?\s*(.+)$"""),
+            Regex("""(?iu)^(.+?)\s+(?:internette|internetten|web(?:'de|de)|google(?:'da|da))\s+(?:ara|araştır|arama yap|araştırma yap|bul)\s*[?.!]*$"""),
+            Regex("""(?iu)^(?:internette|internetten)\s+(.+?)\s+(?:ara|araştır|bul)\s*[?.!]*$""")
+        )
+        for (pattern in patterns) {
+            val match = pattern.find(message.trim()) ?: continue
+            val query = if (pattern.pattern.startsWith("(?iu)^(.+?")) match.groupValues.getOrNull(1) else match.groupValues.getOrNull(1)
+            if (!query.isNullOrBlank()) return query.trim().removeSuffix("?").trim()
+        }
+        return null
     }
 
     private fun appendDownloadCard(filename: String, mimeType: String, base64: String) {
