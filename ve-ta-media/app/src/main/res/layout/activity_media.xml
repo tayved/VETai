@@ -22,14 +22,24 @@
             android:orientation="vertical" android:gravity="center_horizontal" android:padding="14dp" android:background="#101F33" android:visibility="gone">
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="NOW PLAYING"
                 android:textColor="#54D8F0" android:textStyle="bold" android:textSize="11sp" android:gravity="center"/>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="130dp" android:gravity="center" android:orientation="horizontal" android:background="#081522" android:layout_marginTop="10dp">
-                <View android:id="@+id/bar1" android:layout_width="9dp" android:layout_height="32dp" android:background="#16B8D4" android:layout_margin="4dp"/>
-                <View android:id="@+id/bar2" android:layout_width="9dp" android:layout_height="55dp" android:background="#16B8D4" android:layout_margin="4dp"/>
-                <View android:id="@+id/bar3" android:layout_width="9dp" android:layout_height="80dp" android:background="#37D6C0" android:layout_margin="4dp"/>
-                <View android:id="@+id/bar4" android:layout_width="9dp" android:layout_height="46dp" android:background="#37D6C0" android:layout_margin="4dp"/>
-                <View android:id="@+id/bar5" android:layout_width="9dp" android:layout_height="95dp" android:background="#72E6A5" android:layout_margin="4dp"/>
-                <View android:id="@+id/bar6" android:layout_width="9dp" android:layout_height="60dp" android:background="#37D6C0" android:layout_margin="4dp"/>
-                <View android:id="@+id/bar7" android:layout_width="9dp" android:layout_height="28dp" android:background="#16B8D4" android:layout_margin="4dp"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="150dp" android:gravity="center" android:orientation="horizontal" android:background="#081522" android:layout_marginTop="10dp" android:padding="8dp">
+                <ImageView android:id="@+id/albumArt" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:scaleType="centerCrop" android:src="@drawable/ic_launcher_foreground" android:contentDescription="Sanatçı veya albüm görseli"/>
+                <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35" android:orientation="vertical" android:gravity="center">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:orientation="horizontal">
+                        <View android:id="@+id/bar1" android:layout_width="7dp" android:layout_height="32dp" android:background="#16B8D4" android:layout_margin="3dp"/>
+                        <View android:id="@+id/bar2" android:layout_width="7dp" android:layout_height="55dp" android:background="#16B8D4" android:layout_margin="3dp"/>
+                        <View android:id="@+id/bar3" android:layout_width="7dp" android:layout_height="80dp" android:background="#37D6C0" android:layout_margin="3dp"/>
+                        <View android:id="@+id/bar4" android:layout_width="7dp" android:layout_height="46dp" android:background="#37D6C0" android:layout_margin="3dp"/>
+                        <View android:id="@+id/bar5" android:layout_width="7dp" android:layout_height="95dp" android:background="#72E6A5" android:layout_margin="3dp"/>
+                        <View android:id="@+id/bar6" android:layout_width="7dp" android:layout_height="60dp" android:background="#37D6C0" android:layout_margin="3dp"/>
+                        <View android:id="@+id/bar7" android:layout_width="7dp" android:layout_height="28dp" android:background="#16B8D4" android:layout_margin="3dp"/>
+                    </LinearLayout>
+                    <TextView android:id="@+id/tvEchoLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="EKO  0" android:textColor="#9DB7D4" android:textSize="10sp" android:gravity="center"/>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:gravity="center">
+                        <Button android:id="@+id/btnEchoDown" android:layout_width="42dp" android:layout_height="32dp" android:minWidth="0dp" android:minHeight="0dp" android:text="−" android:textSize="16sp" android:padding="0dp" android:contentDescription="Eko azalt"/>
+                        <Button android:id="@+id/btnEchoUp" android:layout_width="42dp" android:layout_height="32dp" android:minWidth="0dp" android:minHeight="0dp" android:text="+" android:textSize="16sp" android:padding="0dp" android:contentDescription="Eko artır"/>
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
             <TextView android:id="@+id/tvNowPlaying" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="Bir müzik seçin" android:textColor="#F2F7FF" android:textStyle="bold" android:textSize="17sp" android:gravity="center" android:padding="12dp" android:maxLines="2"/>
@@ -43,6 +53,8 @@
             android:visibility="gone" android:background="#000000"/>
     </FrameLayout>
     <LinearLayout android:id="@+id/imageControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="5dp">
+        <Button android:id="@+id/btnRotateLeft" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="↶" android:textSize="24sp" android:contentDescription="Sola döndür"/>
+        <Button android:id="@+id/btnRotateRight" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="↷" android:textSize="24sp" android:contentDescription="Sağa döndür"/>
         <Button android:id="@+id/btnZoomOut" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="−" android:textSize="24sp" android:contentDescription="Uzaklaştır"/>
         <Button android:id="@+id/btnZoomIn" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="+" android:textSize="24sp" android:contentDescription="Yakınlaştır"/>
         <Button android:id="@+id/btnZoomReset" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="⟲" android:textSize="24sp" android:contentDescription="Görüntüyü sığdır"/>
@@ -55,9 +67,17 @@
         <Button android:id="@+id/btnMute" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="🔊" android:textSize="20sp" android:contentDescription="Sesi aç veya kapat"/>
     </LinearLayout>
     <SeekBar android:id="@+id/seekVolume" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progress="100" android:visibility="gone"/>
-    <LinearLayout android:id="@+id/videoControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="5dp" android:visibility="gone">
+    <LinearLayout android:id="@+id/videoControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="5dp" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <TextView android:id="@+id/tvVideoCurrentTime" android:layout_width="42dp" android:layout_height="wrap_content" android:text="0:00" android:textColor="#9DB7D4"/>
+            <SeekBar android:id="@+id/seekVideoPosition" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:max="1000"/>
+            <TextView android:id="@+id/tvVideoDuration" android:layout_width="42dp" android:layout_height="wrap_content" android:text="0:00" android:textColor="#9DB7D4" android:gravity="end"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center">
         <Button android:id="@+id/btnVideoPlayPause" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="▶" android:textSize="24sp" android:contentDescription="Oynat veya duraklat"/>
         <Button android:id="@+id/btnVideoStop" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="■" android:textSize="22sp" android:contentDescription="Durdur"/>
+        <Button android:id="@+id/btnVideoFullscreen" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="⛶" android:textSize="22sp" android:contentDescription="Tam ekran"/>
+        </LinearLayout>
     </LinearLayout>
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="DOSYALAR"
         android:textColor="#54D8F0" android:textStyle="bold" android:textSize="12sp" android:padding="7dp"/>
