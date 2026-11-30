@@ -132,6 +132,8 @@
             android:visibility="gone" android:background="#000000"/>
     </FrameLayout>
     <LinearLayout android:id="@+id/imageControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="5dp">
+        <Button android:id="@+id/btnImagePrevious" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="⏮" android:textSize="20sp" android:contentDescription="Önceki resim"/>
+        <Button android:id="@+id/btnImageNext" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="⏭" android:textSize="20sp" android:contentDescription="Sonraki resim"/>
         <Button android:id="@+id/btnRotateLeft" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="↶" android:textSize="24sp" android:contentDescription="Sola döndür"/>
         <Button android:id="@+id/btnRotateRight" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="↷" android:textSize="24sp" android:contentDescription="Sağa döndür"/>
         <Button android:id="@+id/btnZoomOut" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="−" android:textSize="24sp" android:contentDescription="Uzaklaştır"/>
