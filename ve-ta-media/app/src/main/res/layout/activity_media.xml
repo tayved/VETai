@@ -153,12 +153,14 @@
             <TextView android:id="@+id/tvVideoDuration" android:layout_width="42dp" android:layout_height="wrap_content" android:text="0:00" android:textColor="#9DB7D4" android:gravity="end"/>
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center">
-        <Button android:id="@+id/btnVideoPlayPause" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="▶" android:textSize="24sp" android:contentDescription="Oynat veya duraklat"/>
+        <Button android:id="@+id/btnVideoPrevious" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="⏮" android:textSize="20sp" android:contentDescription="Önceki video"/>
+        <Button android:id="@+id/btnVideoPlayPause" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1.2" android:text="▶" android:textSize="24sp" android:contentDescription="Oynat veya duraklat"/>
         <Button android:id="@+id/btnVideoStop" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="■" android:textSize="22sp" android:contentDescription="Durdur"/>
+        <Button android:id="@+id/btnVideoNext" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="⏭" android:textSize="20sp" android:contentDescription="Sonraki video"/>
         <Button android:id="@+id/btnVideoFullscreen" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="⛶" android:textSize="22sp" android:contentDescription="Tam ekran"/>
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingEnd="6dp">
-            <TextView android:layout_width="42dp" android:layout_height="wrap_content" android:text="🔊" android:textColor="#DCEBFA" android:gravity="center"/>
+            <Button android:id="@+id/btnVideoMute" android:layout_width="48dp" android:layout_height="44dp" android:text="🔊" android:textSize="18sp" android:contentDescription="Video sesini kapat veya aç"/>
             <SeekBar android:id="@+id/seekVideoVolume" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:max="100" android:progress="100" android:contentDescription="Video ses seviyesi"/>
         </LinearLayout>
     </LinearLayout>
