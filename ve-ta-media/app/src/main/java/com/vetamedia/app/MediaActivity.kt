@@ -1,0 +1,356 @@
+package com.vetamedia.app
+
+import android.Manifest
+import android.animation.ValueAnimator
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.view.View
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.widget.*
+import android.graphics.Matrix
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mp3.Mp3Extractor
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+
+class MediaActivity : AppCompatActivity() {
+    private data class MediaFile(val uri: Uri, val name: String, val duration: Long = 0L)
+    private val images = mutableListOf<MediaFile>()
+    private val audios = mutableListOf<MediaFile>()
+    private val videos = mutableListOf<MediaFile>()
+    private var player: ExoPlayer? = null
+    private var currentAudio = -1
+    private var currentTab = TAB_IMAGES
+    private var muted = false
+    private var lastVolume = 1f
+    private var zoom = 1f
+    private lateinit var list: LinearLayout
+    private lateinit var imagePanel: View
+    private lateinit var audioPanel: View
+    private lateinit var videoView: PlayerView
+    private lateinit var imagePreview: ImageView
+    private lateinit var playButton: Button
+    private lateinit var titleView: TextView
+    private lateinit var position: SeekBar
+    private lateinit var volume: SeekBar
+    private lateinit var currentTime: TextView
+    private lateinit var durationText: TextView
+    private val handler = Handler(Looper.getMainLooper())
+    private val bars by lazy { (1..7).map { findViewById<View>(resources.getIdentifier("bar$it", "id", packageName)) } }
+    private val animators = mutableListOf<ValueAnimator>()
+
+    private val progressTask = object : Runnable {
+        override fun run() {
+            val p = player
+            if (p != null && p.duration > 0 && currentTab == TAB_AUDIO && !position.isPressed) {
+                position.progress = ((p.currentPosition.toFloat() / p.duration) * 1000f).toInt().coerceIn(0, 1000)
+                currentTime.text = formatTime(p.currentPosition)
+                durationText.text = formatTime(p.duration)
+            }
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_media)
+        list = findViewById(R.id.mediaList)
+        imagePanel = findViewById(R.id.imagePanel)
+        audioPanel = findViewById(R.id.audioPanel)
+        videoView = findViewById(R.id.videoPlayerView)
+        imagePreview = findViewById(R.id.imagePreview)
+        playButton = findViewById(R.id.btnPlayPause)
+        titleView = findViewById(R.id.tvNowPlaying)
+        position = findViewById(R.id.seekPosition)
+        volume = findViewById(R.id.seekVolume)
+        currentTime = findViewById(R.id.tvCurrentTime)
+        durationText = findViewById(R.id.tvDuration)
+        videoView.useController = true
+        videoView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+
+        findViewById<Button>(R.id.tabImages).setOnClickListener { selectTab(TAB_IMAGES) }
+        findViewById<Button>(R.id.tabAudio).setOnClickListener { selectTab(TAB_AUDIO) }
+        findViewById<Button>(R.id.tabVideo).setOnClickListener { selectTab(TAB_VIDEO) }
+        playButton.setOnClickListener {
+            player?.let { p -> if (p.isPlaying) p.pause() else p.play() }
+        }
+        findViewById<Button>(R.id.btnStop).setOnClickListener {
+            player?.stop()
+            position.progress = 0
+            currentTime.text = "0:00"
+            playButton.text = "▶ ÇAL"
+            stopEqualizer()
+        }
+        findViewById<Button>(R.id.btnPrevious).setOnClickListener { if (currentAudio > 0) playAudio(currentAudio - 1) }
+        findViewById<Button>(R.id.btnNext).setOnClickListener { if (currentAudio < audios.lastIndex) playAudio(currentAudio + 1) }
+        findViewById<Button>(R.id.btnMute).setOnClickListener { toggleMute() }
+
+        volume.progress = 100
+        volume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, value: Int, fromUser: Boolean) {
+                if (!muted) player?.volume = value.coerceIn(0, 100) / 100f
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        position.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, value: Int, fromUser: Boolean) {
+                val p = player
+                if (fromUser && p != null && p.duration > 0) p.seekTo(p.duration * value / 1000L)
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        findViewById<Button>(R.id.btnZoomIn).setOnClickListener { changeZoom(1.25f) }
+        findViewById<Button>(R.id.btnZoomOut).setOnClickListener { changeZoom(0.8f) }
+        findViewById<Button>(R.id.btnZoomReset).setOnClickListener { resetZoom() }
+        handler.post(progressTask)
+        if (hasMediaPermission()) loadMedia() else requestMediaPermission()
+        selectTab(TAB_IMAGES)
+    }
+
+    private fun toggleMute() {
+        val p = player
+        if (!muted) {
+            lastVolume = (p?.volume ?: volume.progress / 100f).coerceAtLeast(0.05f)
+            p?.volume = 0f
+            muted = true
+            findViewById<Button>(R.id.btnMute).text = "🔇 SESSİZ"
+        } else {
+            val restored = if (volume.progress == 0) lastVolume else volume.progress / 100f
+            p?.volume = restored
+            if (volume.progress == 0) volume.progress = (restored * 100).toInt()
+            muted = false
+            findViewById<Button>(R.id.btnMute).text = "🔊 SES"
+        }
+    }
+
+    private fun ensurePlayer(): ExoPlayer {
+        player?.let { return it }
+        val extractors = DefaultExtractorsFactory().setMp3ExtractorFlags(
+            Mp3Extractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING or Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING
+        )
+        return ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this, extractors))
+            .build().also { exo ->
+                exo.volume = volume.progress / 100f
+                exo.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        if (currentTab == TAB_AUDIO) playButton.text = if (isPlaying) "⏸ DURAKLAT" else "▶ ÇAL"
+                        if (currentTab == TAB_AUDIO) {
+                            if (isPlaying) startEqualizer() else stopEqualizer()
+                        }
+                    }
+                    override fun onPlayerError(error: PlaybackException) {
+                        Toast.makeText(this@MediaActivity,
+                            "Bu dosya oynatılamadı: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                        playButton.text = "▶ ÇAL"
+                        stopEqualizer()
+                    }
+                })
+                player = exo
+                videoView.player = exo
+            }
+    }
+
+    private fun hasMediaPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        val audio = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val video = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+        val imagesGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+            (Build.VERSION.SDK_INT >= 34 && ContextCompat.checkSelfPermission(this, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED)
+        return audio && video && imagesGranted
+    }
+
+    private fun requestMediaPermission() {
+        val permissions = if (Build.VERSION.SDK_INT >= 34) arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_AUDIO,
+            Manifest.permission.READ_MEDIA_VIDEO, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+        ) else if (Build.VERSION.SDK_INT >= 33) arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO
+        ) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        ActivityCompat.requestPermissions(this, permissions, 41)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 41 && hasMediaPermission()) loadMedia()
+        else Toast.makeText(this, "Resim, ses ve video erişim izinleri gerekli.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun loadMedia() {
+        images.clear(); audios.clear(); videos.clear()
+        readItems(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, images, false)
+        readItems(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, audios, true)
+        readItems(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, videos, true)
+        showItems()
+    }
+
+    private fun readItems(uri: Uri, target: MutableList<MediaFile>, withDuration: Boolean) {
+        val projection = if (withDuration) arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DURATION)
+            else arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
+        contentResolver.query(uri, projection, null, null, MediaStore.MediaColumns.DISPLAY_NAME + " COLLATE NOCASE ASC")?.use { c ->
+            val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+            val durCol = c.getColumnIndex(MediaStore.MediaColumns.DURATION)
+            while (c.moveToNext()) {
+                val id = c.getLong(idCol)
+                target.add(MediaFile(Uri.withAppendedPath(uri, id.toString()), c.getString(nameCol) ?: "Medya dosyası",
+                    if (durCol >= 0 && !c.isNull(durCol)) c.getLong(durCol) else 0L))
+            }
+        }
+    }
+
+    private fun selectTab(tab: Int) {
+        currentTab = tab
+        imagePanel.visibility = if (tab == TAB_IMAGES) View.VISIBLE else View.GONE
+        audioPanel.visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
+        videoView.visibility = if (tab == TAB_VIDEO) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.btnPrevious).visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
+        playButton.visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.btnStop).visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.btnNext).visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
+        stopEqualizer()
+        showItems()
+    }
+
+    private fun showItems() {
+        list.removeAllViews()
+        val items = when (currentTab) { TAB_IMAGES -> images; TAB_AUDIO -> audios; else -> videos }
+        findViewById<TextView>(R.id.tvCount).text = when (currentTab) {
+            TAB_IMAGES -> "RESİMLER: ${images.size}"
+            TAB_AUDIO -> "MÜZİKLER: ${audios.size}"
+            else -> "VİDEOLAR: ${videos.size}"
+        }
+        if (items.isEmpty()) {
+            list.addView(TextView(this).apply { text = "Bu kategoride dosya bulunamadı."; textSize = 15f; setTextColor(0xFFEAF5FF.toInt()); setPadding(18, 24, 18, 24) })
+        }
+        items.forEachIndexed { index, item ->
+            list.addView(TextView(this).apply {
+                text = (when (currentTab) { TAB_IMAGES -> "▧  "; TAB_AUDIO -> "♫  "; else -> "▶  " }) +
+                    item.name + if (item.duration > 0) "   •   ${formatTime(item.duration)}" else ""
+                textSize = 14f
+                setTextColor(0xFFEAF5FF.toInt())
+                setPadding(16, 17, 16, 17)
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                setOnClickListener {
+                    when (currentTab) {
+                        TAB_IMAGES -> showImage(item)
+                        TAB_AUDIO -> playAudio(index)
+                        else -> playVideo(item)
+                    }
+                }
+            })
+            list.addView(View(this).apply { setBackgroundColor(0xFF26394D.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+        }
+    }
+
+    private fun showImage(item: MediaFile) {
+        try {
+            imagePreview.setImageURI(item.uri)
+            imagePreview.contentDescription = item.name
+            resetZoom()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Resim açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun changeZoom(factor: Float) {
+        zoom = (zoom * factor).coerceIn(0.5f, 5f)
+        imagePreview.scaleType = ImageView.ScaleType.MATRIX
+        val matrix = Matrix()
+        matrix.setScale(zoom, zoom, imagePreview.width / 2f, imagePreview.height / 2f)
+        imagePreview.imageMatrix = matrix
+    }
+
+    private fun resetZoom() {
+        zoom = 1f
+        imagePreview.scaleType = ImageView.ScaleType.FIT_CENTER
+        imagePreview.imageMatrix = Matrix()
+    }
+
+    private fun startMedia(item: MediaFile, audio: Boolean) {
+        try {
+            val exo = ensurePlayer()
+            exo.stop()
+            exo.clearMediaItems()
+            exo.setMediaItem(ExoMediaItem.fromUri(item.uri))
+            exo.prepare()
+            exo.play()
+            if (audio) {
+                titleView.text = item.name
+                position.progress = 0
+                currentTime.text = "0:00"
+                durationText.text = formatTime(item.duration)
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Medya açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun playAudio(index: Int) {
+        if (index !in audios.indices) return
+        currentAudio = index
+        startMedia(audios[index], true)
+    }
+
+    private fun playVideo(item: MediaFile) {
+        startMedia(item, false)
+    }
+
+    private fun startEqualizer() {
+        if (animators.isNotEmpty()) return
+        bars.forEachIndexed { i, bar ->
+            val animator = ValueAnimator.ofInt(12 + i * 3, 42 + (i % 4) * 17, 18 + (i % 3) * 8).apply {
+                duration = 240L + i * 45L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                interpolator = AccelerateDecelerateInterpolator()
+                addUpdateListener { value ->
+                    val h = (value.animatedValue as Int)
+                    bar.layoutParams = bar.layoutParams.apply { height = (h * resources.displayMetrics.density).toInt() }
+                }
+            }
+            animators.add(animator)
+            animator.start()
+        }
+    }
+
+    private fun stopEqualizer() {
+        animators.forEach { it.cancel() }
+        animators.clear()
+    }
+
+    private fun formatTime(ms: Long): String {
+        val sec = ms / 1000
+        return String.format("%d:%02d", sec / 60, sec % 60)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(progressTask)
+        stopEqualizer()
+        videoView.player = null
+        player?.release()
+        player = null
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAB_IMAGES = 0
+        private const val TAB_AUDIO = 1
+        private const val TAB_VIDEO = 2
+    }
+}
