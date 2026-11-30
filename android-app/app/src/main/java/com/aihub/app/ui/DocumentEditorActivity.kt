@@ -60,9 +60,14 @@ class DocumentEditorActivity:AppCompatActivity(){
   val bytes=if(mode=="excel")xlsx(html) else docx(html);contentResolver.openOutputStream(d.data!!)?.use{it.write(bytes)};Toast.makeText(this,"Dosya kaydedildi",Toast.LENGTH_LONG).show()
  }catch(e:Exception){Toast.makeText(this,"Kaydetme hatası: "+e.message,Toast.LENGTH_LONG).show()}}
  private fun docx(h:String):ByteArray{
-  val txt=h.replace(Regex("(?i)<br\\\\s*/?>"),"\n").replace(Regex("(?i)</p>|</h[1-6]>"),"\n").replace(Regex("<[^>]+>"),"").replace("&nbsp;"," ").replace("&amp;","&")
-  val ps=txt.lines().filter{it.isNotBlank()}.joinToString(""){"<w:p><w:r><w:t>"+esc(it)+"</w:t></w:r></w:p>"}
-  return pack(mapOf("[Content_Types].xml" to """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""","_rels/.rels" to """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""","word/document.xml" to """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$ps<w:sectPr/></w:body></w:document>"""))
+  val htmlDoc="""<!doctype html><html><head><meta charset="UTF-8"><style>body{font-family:Arial}table{border-collapse:collapse}td,th{border:1px solid #555;padding:6px}img{max-width:100%}</style></head><body>$h</body></html>"""
+  return pack(mapOf(
+   "[Content_Types].xml" to """<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="html" ContentType="text/html"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""",
+   "_rels/.rels" to """<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""",
+   "word/document.xml" to """<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:altChunk r:id="htmlChunk"/><w:sectPr/></w:body></w:document>""",
+   "word/_rels/document.xml.rels" to """<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="htmlChunk" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="afchunk.html"/></Relationships>""",
+   "word/afchunk.html" to htmlDoc
+  ))
  }
  private fun xlsx(h:String):ByteArray{
   val rows=Regex("(?is)<tr[^>]*>(.*?)</tr>").findAll(h).map{m->Regex("(?is)<t[dh][^>]*>(.*?)</t[dh]>").findAll(m.groupValues[1]).map{it.groupValues[1].replace(Regex("<[^>]+>"),"").trim()}.toList()}.toList()
