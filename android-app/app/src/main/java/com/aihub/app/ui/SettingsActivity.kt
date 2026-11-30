@@ -114,7 +114,7 @@ class SettingsActivity : AppCompatActivity() {
                         setOnClickListener { editServerBudget(provider) }
                     }
                     card.addView(TextView(this@SettingsActivity).apply {
-                        text = "● SUNUCUDA ETKİN  " + provider.uppercase()
+                        text = "● ANAHTARI DOĞRULANDI  " + (if (provider.equals("openrouter", true)) "OPENROUTER" else provider.uppercase())
                         textSize = 14f
                         setTextColor(0xff263449.toInt())
                     })
@@ -135,7 +135,7 @@ class SettingsActivity : AppCompatActivity() {
                     panel.addView(card, 0, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
                 }
                 if (providers.length() == 0) panel.addView(TextView(this@SettingsActivity).apply {
-                    text = "Sunucuda etkin API bulunamadı."
+                    text = "Sunucuda anahtarı doğrulanmış API bulunamadı. Kayıtlı özel API profilleriniz aşağıda görünür."
                     setTextColor(Color.DKGRAY)
                 }, 0)
             } catch (e: Exception) {
