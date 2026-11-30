@@ -56,6 +56,7 @@ class MediaActivity : AppCompatActivity() {
     private var zoom = 1f
     private var imageRotation = 0f
     private var equalizer: Equalizer? = null
+    private var equalizerSessionId: Int = 0
     private val equalizerLevels = IntArray(10)
     private val equalizerFrequencies = intArrayOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
     private var videoFullscreen = false
@@ -735,25 +736,36 @@ class MediaActivity : AppCompatActivity() {
 
     private fun attachEqualizer() {
         try {
-            equalizer?.release()
             val session = if (fallbackActive) fallbackPlayer?.audioSessionId ?: 0 else player?.audioSessionId ?: 0
-            if (session <= 0) { equalizer = null; return }
-            equalizer = Equalizer(0, session).apply {
-                enabled = true
-                for (i in 0 until numberOfBands.toInt()) {
-                    val center = (getCenterFreq(i.toShort()).toInt() / 1000).coerceAtLeast(1)
-                    val closest = equalizerFrequencies.indices
-                        .sortedBy { kotlin.math.abs(kotlin.math.ln(equalizerFrequencies[it].toDouble() / center.toDouble())) }
-                        .take(2)
-                    val weights = closest.map {
-                        1.0 / (kotlin.math.abs(kotlin.math.ln(equalizerFrequencies[it].toDouble() / center.toDouble())) + 0.001)
-                    }
-                    val weightedDb = closest.indices.sumOf { equalizerLevels[closest[it]] * weights[it] } / weights.sum()
-                    val range = bandLevelRange
-                    setBandLevel(i.toShort(), (weightedDb * 100.0).toInt().coerceIn(range[0].toInt(), range[1].toInt()).toShort())
-                }
+            if (session <= 0) return
+
+            // Keep the effect attached to the active audio session. Releasing and
+            // recreating it for every +/- tap can interrupt playback on some devices.
+            if (equalizer == null || equalizerSessionId != session) {
+                equalizer?.release()
+                equalizer = Equalizer(0, session)
+                equalizerSessionId = session
             }
-        } catch (_: Exception) { equalizer = null }
+
+            val eq = equalizer ?: return
+            eq.enabled = true
+            for (i in 0 until eq.numberOfBands.toInt()) {
+                val center = (eq.getCenterFreq(i.toShort()).toInt() / 1000).coerceAtLeast(1)
+                val closest = equalizerFrequencies.indices
+                    .sortedBy { kotlin.math.abs(kotlin.math.ln(equalizerFrequencies[it].toDouble() / center.toDouble())) }
+                    .take(2)
+                val weights = closest.map {
+                    1.0 / (kotlin.math.abs(kotlin.math.ln(equalizerFrequencies[it].toDouble() / center.toDouble())) + 0.001)
+                }
+                val weightedDb = closest.indices.sumOf { equalizerLevels[closest[it]] * weights[it] } / weights.sum()
+                val range = eq.bandLevelRange
+                eq.setBandLevel(i.toShort(), (weightedDb * 100.0).toInt().coerceIn(range[0].toInt(), range[1].toInt()).toShort())
+            }
+        } catch (_: Exception) {
+            // An unavailable device equalizer must not affect the music player.
+            equalizer = null
+            equalizerSessionId = 0
+        }
     }
 
     private fun changeEqualizerBand(index: Int, delta: Int) {
@@ -881,6 +893,7 @@ class MediaActivity : AppCompatActivity() {
         stopEqualizer()
         equalizer?.release()
         equalizer = null
+        equalizerSessionId = 0
         videoView.player = null
         player?.release()
         player = null
