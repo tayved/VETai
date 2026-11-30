@@ -74,7 +74,7 @@ class MediaActivity : AppCompatActivity() {
     private lateinit var currentTime: TextView
     private lateinit var durationText: TextView
     private val handler = Handler(Looper.getMainLooper())
-    private val bars by lazy { (1..7).map { findViewById<View>(resources.getIdentifier("bar$it", "id", packageName)) } }
+    private val bars by lazy { (1..10).map { findViewById<View>(resources.getIdentifier("bar$it", "id", packageName)) } }
     private val animators = mutableListOf<ValueAnimator>()
 
     private val progressTask = object : Runnable {
