@@ -25,6 +25,8 @@ import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.*
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import java.io.RandomAccessFile
 import android.graphics.Matrix
 import android.provider.OpenableColumns
@@ -90,6 +92,9 @@ class MediaActivity : AppCompatActivity() {
     private lateinit var currentTime: TextView
     private lateinit var durationText: TextView
     private val handler = Handler(Looper.getMainLooper())
+    private val mediaExecutor = Executors.newSingleThreadExecutor()
+    private val mediaLoadVersion = AtomicLong(0L)
+    private var displayedItemsLimit = 120
     private var pendingAudioIndex: Int? = null
     private var pendingVideoIndex: Int? = null
     // Invalidates delayed fallback preparations whenever playback changes.
@@ -192,7 +197,8 @@ class MediaActivity : AppCompatActivity() {
         val playbackControlIds = intArrayOf(
             R.id.btnPlayPause, R.id.btnPrevious, R.id.btnStop, R.id.btnNext, R.id.btnMute, R.id.btnImagePrevious, R.id.btnImageNext,
             R.id.btnVideoPrevious, R.id.btnVideoPlayPause, R.id.btnVideoStop, R.id.btnVideoNext,
-            R.id.btnVideoMute, R.id.btnVideoFullscreen
+            R.id.btnVideoMute, R.id.btnVideoFullscreen,
+            R.id.btnRotateLeft, R.id.btnRotateRight, R.id.btnZoomIn, R.id.btnZoomOut, R.id.btnZoomReset
         )
         playbackControlIds.forEach { id ->
             findViewById<Button>(id).apply {
@@ -209,7 +215,10 @@ class MediaActivity : AppCompatActivity() {
                 elevation = 6f * resources.displayMetrics.density
                 translationZ = 2f * resources.displayMetrics.density
                 minHeight = (54 * resources.displayMetrics.density).toInt()
-                textSize = if (id == R.id.btnPlayPause || id == R.id.btnVideoPlayPause) 30f else 24f
+                textSize = if (id == R.id.btnPlayPause || id == R.id.btnVideoPlayPause) 30f else 27f
+                typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+                minWidth = 0
+                setPadding(0, 0, 0, 0)
                 setTextColor(android.graphics.Color.WHITE)
                 isAllCaps = false
                 gravity = android.view.Gravity.CENTER
@@ -650,12 +659,37 @@ class MediaActivity : AppCompatActivity() {
         else Toast.makeText(this, "Resim, ses ve video erişim izinleri gerekli.", Toast.LENGTH_LONG).show()
     }
 
+    // Keep MediaStore queries off the UI thread; discard stale refresh results.
     private fun loadMedia() {
-        images.clear(); audios.clear(); videos.clear()
-        readItems(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, images, false)
-        readItems(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, audios, true)
-        readItems(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, videos, true)
-        showItems()
+        val version = mediaLoadVersion.incrementAndGet()
+        mediaExecutor.execute {
+            val loadedImages = mutableListOf<MediaFile>()
+            val loadedAudios = mutableListOf<MediaFile>()
+            val loadedVideos = mutableListOf<MediaFile>()
+            try {
+                readItems(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, loadedImages, false)
+                readItems(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, loadedAudios, true)
+                readItems(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, loadedVideos, true)
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && version == mediaLoadVersion.get()) {
+                        Toast.makeText(this, "Medya listesi yenilenemedi: ${e.localizedMessage ?: "bilinmeyen hata"}", Toast.LENGTH_LONG).show()
+                    }
+                }
+                return@execute
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || version != mediaLoadVersion.get()) return@runOnUiThread
+                images.clear(); images.addAll(loadedImages)
+                audios.clear(); audios.addAll(loadedAudios)
+                videos.clear(); videos.addAll(loadedVideos)
+                displayedItemsLimit = 120
+                currentImage = currentImage.coerceIn(-1, images.lastIndex)
+                currentAudio = currentAudio.coerceIn(-1, audios.lastIndex)
+                currentVideo = currentVideo.coerceIn(-1, videos.lastIndex)
+                showItems()
+            }
+        }
     }
 
     private fun readItems(uri: Uri, target: MutableList<MediaFile>, withDuration: Boolean) {
@@ -724,7 +758,7 @@ class MediaActivity : AppCompatActivity() {
         }
         val highlightedAudio = if (currentTab == TAB_AUDIO) (pendingAudioIndex ?: currentAudio) else -1
         val highlightedVideo = if (currentTab == TAB_VIDEO) (pendingVideoIndex ?: currentVideo) else -1
-        items.forEachIndexed { index, item ->
+        items.take(displayedItemsLimit).forEachIndexed { index, item ->
             val isCurrentAudio = currentTab == TAB_AUDIO && index == highlightedAudio
             val isCurrentVideo = currentTab == TAB_VIDEO && index == highlightedVideo
             val isCurrentImage = currentTab == TAB_IMAGES && index == currentImage
@@ -775,6 +809,20 @@ class MediaActivity : AppCompatActivity() {
             row.addView(delete, LinearLayout.LayoutParams((42 * resources.displayMetrics.density).toInt(), (42 * resources.displayMetrics.density).toInt()))
             list.addView(row, LinearLayout.LayoutParams(-1, -2))
             list.addView(View(this).apply { setBackgroundColor(0xFF26394D.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+        }
+        if (items.size > displayedItemsLimit) {
+            val remaining = items.size - displayedItemsLimit
+            list.addView(Button(this).apply {
+                text = "Daha fazla dosya göster  (+$remaining)"
+                textSize = 13f
+                setTextColor(android.graphics.Color.WHITE)
+                background = resources.getDrawable(R.drawable.play_button_background, theme)
+                backgroundTintList = ColorStateList.valueOf(0xFF245B76.toInt())
+                setOnClickListener {
+                    displayedItemsLimit = (displayedItemsLimit + 120).coerceAtMost(items.size)
+                    showItems()
+                }
+            }, LinearLayout.LayoutParams(-1, (48 * resources.displayMetrics.density).toInt()))
         }
     }
 
@@ -922,6 +970,12 @@ class MediaActivity : AppCompatActivity() {
             }
         } else if (requestCode == 73) {
             if (resultCode == RESULT_OK) {
+                stopAllPlayback(clearMedia = false)
+                currentAudio = -1
+                currentVideo = -1
+                currentImage = -1
+                pendingAudioIndex = null
+                pendingVideoIndex = null
                 loadMedia()
                 Toast.makeText(this, "Dosya telefondan silindi.", Toast.LENGTH_SHORT).show()
             } else Toast.makeText(this, "Silme izni verilmedi.", Toast.LENGTH_SHORT).show()
@@ -1338,6 +1392,8 @@ class MediaActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        mediaLoadVersion.incrementAndGet()
+        mediaExecutor.shutdownNow()
         try { unregisterReceiver(mediaCommandReceiver) } catch (_: Exception) {}
         stopMediaNotification()
         handler.removeCallbacks(progressTask)
