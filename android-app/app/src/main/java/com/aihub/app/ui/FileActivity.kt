@@ -125,6 +125,14 @@ class FileActivity : AppCompatActivity() {
             ))
         }
         binding.btnProcessMedia.setOnClickListener { processSelectedMedia() }
+        findViewById<View>(com.aihub.app.R.id.btnCopyPreview).setOnClickListener {
+            val text = binding.tvDocumentPreview.text?.toString().orEmpty()
+            if (text.isNotBlank()) {
+                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Dosya metni", text))
+                android.widget.Toast.makeText(this, "Metin kopyalandı", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
         binding.btnPreviewMedia.setOnClickListener { previewSelectedMedia() }
         binding.btnMediaRotate.setOnClickListener { rotatePreviewImage() }
         binding.btnMediaCrop.setOnClickListener { cropPreviewImage() }
