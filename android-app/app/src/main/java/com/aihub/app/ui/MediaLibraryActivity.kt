@@ -18,6 +18,11 @@ import androidx.media3.common.MediaItem as ExoMediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mp3.Mp3Extractor
+import android.animation.ValueAnimator
+import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.AspectRatioFrameLayout
 
@@ -49,6 +54,10 @@ class MediaLibraryActivity : AppCompatActivity() {
         }
     }
     private var showingAudio = true
+    private var muted = false
+    private var previousVolume = 1f
+    private val equalizerAnimators = mutableListOf<ValueAnimator>()
+    private val equalizerBars by lazy { (1..9).map { findViewById<View>(resources.getIdentifier("equalizerBar$it", "id", packageName)) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,8 +100,23 @@ class MediaLibraryActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnPrevious).setOnClickListener { if (currentAudio > 0) playAudio(currentAudio-1) }
         findViewById<Button>(R.id.btnNext).setOnClickListener { if (currentAudio < audioItems.lastIndex) playAudio(currentAudio+1) }
         volume.progress=100
+        findViewById<Button>(R.id.btnVolumeControl).setOnClickListener {
+            val p = player
+            if (!muted) {
+                previousVolume = (p?.volume ?: volume.progress / 100f).coerceAtLeast(0.05f)
+                p?.volume = 0f
+                muted = true
+                findViewById<Button>(R.id.btnVolumeControl).text = "🔇 SESSİZ"
+            } else {
+                val restored = if (volume.progress == 0) previousVolume else volume.progress / 100f
+                p?.volume = restored
+                if (volume.progress == 0) volume.progress = (restored * 100).toInt()
+                muted = false
+                findViewById<Button>(R.id.btnVolumeControl).text = "🔊 SES"
+            }
+        }
         volume.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s:SeekBar?, value:Int, fromUser:Boolean) { player?.volume=value.coerceIn(0,100)/100f }
+            override fun onProgressChanged(s:SeekBar?, value:Int, fromUser:Boolean) { if (!muted) player?.volume=value.coerceIn(0,100)/100f }
             override fun onStartTrackingTouch(s:SeekBar?) {}
             override fun onStopTrackingTouch(s:SeekBar?) {}
         })
@@ -101,11 +125,17 @@ class MediaLibraryActivity : AppCompatActivity() {
 
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
-        return ExoPlayer.Builder(this).build().also { exo ->
+        val extractors = DefaultExtractorsFactory().setMp3ExtractorFlags(
+            Mp3Extractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING or Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING
+        )
+        return ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this, extractors))
+            .build().also { exo ->
             exo.volume=volume.progress/100f
             exo.addListener(object: Player.Listener {
                 override fun onIsPlayingChanged(isPlaying:Boolean) {
                     if (showingAudio) playButton.text=if(isPlaying) "⏸ Duraklat" else "▶ Çal"
+                    if (showingAudio) { if (isPlaying) startEqualizerAnimation() else stopEqualizerAnimation() }
                 }
                 override fun onPlayerError(error:PlaybackException) {
                     Toast.makeText(this@MediaLibraryActivity,
@@ -190,9 +220,33 @@ class MediaLibraryActivity : AppCompatActivity() {
         showingAudio=false; audioPanel.visibility=View.GONE; playerView.visibility=View.VISIBLE
         startMedia(item,false)
     }
+    private fun startEqualizerAnimation() {
+        if (equalizerAnimators.isNotEmpty()) return
+        equalizerBars.forEachIndexed { index, bar ->
+            val animator = ValueAnimator.ofInt(10 + (index % 3) * 8, 45 + (index % 4) * 15, 16 + (index % 5) * 7).apply {
+                duration = 260L + index * 47L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                interpolator = AccelerateDecelerateInterpolator()
+                addUpdateListener { value ->
+                    val height = (value.animatedValue as Int).coerceAtMost(112)
+                    bar.layoutParams = bar.layoutParams.apply { this.height = (height * resources.displayMetrics.density).toInt() }
+                }
+            }
+            equalizerAnimators.add(animator)
+            animator.start()
+        }
+    }
+
+    private fun stopEqualizerAnimation() {
+        equalizerAnimators.forEach { it.cancel() }
+        equalizerAnimators.clear()
+    }
+
     private fun formatTime(ms:Long):String { val t=ms/1000; return String.format("%d:%02d",t/60,t%60) }
     override fun onDestroy() {
         progressHandler.removeCallbacks(progressUpdater)
+        stopEqualizerAnimation()
         playerView.player=null; player?.release(); player=null
         super.onDestroy()
     }
