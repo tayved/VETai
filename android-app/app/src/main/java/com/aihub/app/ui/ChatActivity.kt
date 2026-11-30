@@ -309,7 +309,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (usage != null && usage.optBoolean("measured", false)) {
                     ApiConfigStore.addUsage(
                         this@ChatActivity,
-                        provider,
+                        if (provider.equals("claude", true)) "openrouter" else provider,
                         usage.optLong("promptTokens", 0L),
                         usage.optLong("completionTokens", 0L),
                         usage.optLong("totalTokens", 0L)
@@ -1044,8 +1044,8 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun extractWebQuery(message: String): String? {
         val normalized = message.trim().lowercase(Locale("tr", "TR"))
         val prefixes = listOf(
-            "internette ara", "internetten ara", "internette araştır", "internetten araştır",
             "internette arama yap", "internetten arama yap", "internette araştırma yap", "internetten araştırma yap",
+            "internette araştır", "internetten araştır", "internette ara", "internetten ara",
             "web'de ara", "webde ara", "web'de araştır", "webde araştır",
             "google'da ara", "googleda ara", "google'da araştır"
         )
