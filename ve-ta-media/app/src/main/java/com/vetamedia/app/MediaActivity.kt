@@ -720,32 +720,53 @@ class MediaActivity : AppCompatActivity() {
         items.forEachIndexed { index, item ->
             val isCurrentAudio = currentTab == TAB_AUDIO && index == highlightedAudio
             val isCurrentVideo = currentTab == TAB_VIDEO && index == highlightedVideo
-            val isSelectedMedia = isCurrentAudio || isCurrentVideo
-            list.addView(TextView(this).apply {
-                text = (when (currentTab) {
+            val isCurrentImage = currentTab == TAB_IMAGES && index == currentImage
+            val isSelectedMedia = isCurrentAudio || isCurrentVideo || isCurrentImage
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(5, 4, 5, 4)
+                if (isSelectedMedia) setBackgroundColor(0xFF174C63.toInt())
+            }
+            val label = TextView(this).apply {
+                val folder = displayFolder(item.folderPath, currentTab)
+                val prefix = when (currentTab) {
                     TAB_IMAGES -> "▧  "
                     TAB_AUDIO -> if (isCurrentAudio) "♫  ▶  " else "♫  "
                     else -> if (isCurrentVideo) "▶  ▸  " else "▶  "
-                }) + item.name + if (item.duration > 0) "   •   ${formatTime(item.duration)}" else ""
-                textSize = 14f
-                setTextColor(if (isSelectedMedia) 0xFFFFFFFF.toInt() else 0xFFEAF5FF.toInt())
-                setPadding(16, 17, 16, 17)
-                if (isSelectedMedia) {
-                    setBackgroundColor(0xFF087F9D.toInt())
-                    elevation = 3f * resources.displayMetrics.density
-                    isSelected = true
-                    contentDescription = if (isCurrentAudio) "Şu anda seçili parça: ${item.name}" else "Şu anda seçili video: ${item.name}"
-                } else {
-                    setBackgroundResource(android.R.drawable.list_selector_background)
                 }
+                text = prefix + (if (folder.isNotBlank()) folder + "/" else "") + item.name +
+                    if (item.duration > 0) "   •   " + formatTime(item.duration) else ""
+                textSize = 13f
+                setTextColor(if (isSelectedMedia) 0xFFFFFFFF.toInt() else 0xFFEAF5FF.toInt())
+                setPadding(8, 12, 4, 12)
+                gravity = android.view.Gravity.CENTER_VERTICAL
                 setOnClickListener {
                     when (currentTab) {
-                        TAB_IMAGES -> showImage(item)
+                        TAB_IMAGES -> { currentImage = index; showImage(item); showItems() }
                         TAB_AUDIO -> playAudio(index)
                         else -> playVideo(item)
                     }
                 }
-            })
+            }
+            row.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+            val edit = ImageButton(this).apply {
+                setImageResource(android.R.drawable.ic_menu_edit)
+                contentDescription = "Dosyayı düzenle"
+                backgroundTintList = ColorStateList.valueOf(0xFF245B76.toInt())
+                setColorFilter(0xFFFFFFFF.toInt())
+                setOnClickListener { showEditDialog(item) }
+            }
+            row.addView(edit, LinearLayout.LayoutParams((42 * resources.displayMetrics.density).toInt(), (42 * resources.displayMetrics.density).toInt()))
+            val delete = ImageButton(this).apply {
+                setImageResource(android.R.drawable.ic_menu_delete)
+                contentDescription = "Dosyayı telefondan sil"
+                backgroundTintList = ColorStateList.valueOf(0xFF7A3038.toInt())
+                setColorFilter(0xFFFFFFFF.toInt())
+                setOnClickListener { confirmDelete(item) }
+            }
+            row.addView(delete, LinearLayout.LayoutParams((42 * resources.displayMetrics.density).toInt(), (42 * resources.displayMetrics.density).toInt()))
+            list.addView(row, LinearLayout.LayoutParams(-1, -2))
             list.addView(View(this).apply { setBackgroundColor(0xFF26394D.toInt()) }, LinearLayout.LayoutParams(-1, 1))
         }
     }
@@ -759,6 +780,32 @@ class MediaActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Toast.makeText(this, "Resim açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun navigateImage(direction: Int) {
+        if (images.isEmpty()) return
+        val base = if (currentImage in images.indices) currentImage else 0
+        val target = (base + direction).coerceIn(0, images.lastIndex)
+        if (target == base) return
+        currentImage = target
+        showImage(images[target])
+        showItems()
+    }
+
+    private fun displayFolder(raw: String, tab: Int): String {
+        val parts = raw.trim('/').split('/').filter { it.isNotBlank() }
+        if (parts.isEmpty()) return when (tab) {
+            TAB_IMAGES -> "Resimlerim"
+            TAB_AUDIO -> "Müziklerim"
+            else -> "Videolarım"
+        }
+        val first = when (parts.first().lowercase()) {
+            "pictures", "dcim" -> "Resimlerim"
+            "music" -> "Müziklerim"
+            "movies" -> "Videolarım"
+            else -> parts.first()
+        }
+        return (listOf(first) + parts.drop(1)).joinToString("/")
     }
 
     private fun applyImageTransform() {
