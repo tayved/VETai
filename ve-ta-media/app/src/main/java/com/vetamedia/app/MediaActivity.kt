@@ -83,6 +83,7 @@ class MediaActivity : AppCompatActivity() {
     private val bars by lazy { (1..10).map { findViewById<View>(resources.getIdentifier("bar$it", "id", packageName)) } }
     private val animators = mutableListOf<ValueAnimator>()
     private lateinit var fullscreenBackCallback: OnBackPressedCallback
+    private var normalRootPadding = 0
 
     private val progressTask = object : Runnable {
         override fun run() {
@@ -120,6 +121,7 @@ class MediaActivity : AppCompatActivity() {
             override fun handleOnBackPressed() { toggleVideoFullscreen() }
         }.also { fullscreenBackCallback = it })
         list = findViewById(R.id.mediaList)
+        normalRootPadding = (12 * resources.displayMetrics.density).toInt()
         imagePanel = findViewById(R.id.imagePanel)
         audioPanel = findViewById(R.id.audioPanel)
         videoView = findViewById(R.id.videoPlayerView)
@@ -660,10 +662,11 @@ class MediaActivity : AppCompatActivity() {
             contentDescription = "Tam ekrandan çık"
             setOnClickListener { if (videoFullscreen) toggleVideoFullscreen() }
         }
-        top.addView(back, LinearLayout.LayoutParams(54, 48))
+        val dp = resources.displayMetrics.density
+        top.addView(back, LinearLayout.LayoutParams((52 * dp).toInt(), (52 * dp).toInt()))
         fullscreenOverlay.addView(top, LinearLayout.LayoutParams(-1, -2))
         fullscreenOverlay.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 8, 8, 4); setBackgroundColor(0x99000000.toInt()) }
+        val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (18 * dp).toInt()); setBackgroundColor(0x99000000.toInt()) }
         val times = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
         fullscreenCurrent = TextView(this).apply { text = "0:00"; setTextColor(-1) }
         fullscreenDuration = TextView(this).apply { text = "0:00"; setTextColor(-1); gravity = android.view.Gravity.END }
@@ -675,8 +678,8 @@ class MediaActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(s: SeekBar?) { val d = player?.duration ?: 0L; if (d > 0L) player?.seekTo(d * progress / 1000L) }
             })
         }
-        times.addView(fullscreenCurrent, LinearLayout.LayoutParams(48, -2))
-        times.addView(fullscreenSeek, LinearLayout.LayoutParams(0, -2, 1f))
+        times.addView(fullscreenCurrent, LinearLayout.LayoutParams((52 * dp).toInt(), -2))
+        times.addView(fullscreenSeek, LinearLayout.LayoutParams(0, (42 * dp).toInt(), 1f))
         times.addView(fullscreenDuration, LinearLayout.LayoutParams(48, -2))
         bottom.addView(times)
         val actions = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER }
@@ -685,7 +688,7 @@ class MediaActivity : AppCompatActivity() {
             setOnClickListener { player?.let { if (it.isPlaying) it.pause() else it.play(); text = if (it.isPlaying) "⏸" else "▶" } }
         }
         val stop = Button(this).apply { text = "■"; textSize = 22f; setOnClickListener { player?.pause(); player?.seekTo(0); fullscreenSeek.progress = 0; fullscreenCurrent.text = "0:00"; fullscreenPlay.text = "▶" } }
-        actions.addView(fullscreenPlay, LinearLayout.LayoutParams(0, 48, 1f))
+        actions.addView(fullscreenPlay, LinearLayout.LayoutParams((76 * dp).toInt(), (54 * dp).toInt()))
         actions.addView(stop, LinearLayout.LayoutParams(0, 48, 1f))
         bottom.addView(actions)
         fullscreenOverlay.addView(bottom, LinearLayout.LayoutParams(-1, -2))
@@ -693,9 +696,12 @@ class MediaActivity : AppCompatActivity() {
     }
 
     private fun toggleVideoFullscreen() {
+        val exo = player
+        val wasPlaying = exo?.isPlaying == true
         videoFullscreen = !videoFullscreen
         fullscreenBackCallback.isEnabled = videoFullscreen
         val chrome = if (videoFullscreen) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.appTitle).visibility = chrome
         findViewById<View>(R.id.tabImages).visibility = chrome
         findViewById<View>(R.id.tabAudio).visibility = chrome
         findViewById<View>(R.id.tabVideo).visibility = chrome
@@ -703,11 +709,28 @@ class MediaActivity : AppCompatActivity() {
         fullscreenOverlay.visibility = if (videoFullscreen) View.VISIBLE else View.GONE
         findViewById<View>(R.id.videoControls).visibility = if (videoFullscreen) View.GONE else View.VISIBLE
         (findViewById<View>(R.id.mediaList).parent as View).visibility = chrome
-        window.decorView.systemUiVisibility = if (videoFullscreen)
-            (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
-            else View.SYSTEM_UI_FLAG_VISIBLE
+        val root = findViewById<LinearLayout>(R.id.rootLayout)
+        if (videoFullscreen) {
+            root.setPadding(0, 0, 0, 0)
+            val frameParams = findViewById<View>(R.id.mediaViewerFrame).layoutParams as LinearLayout.LayoutParams
+            frameParams.height = 0
+            frameParams.weight = 1f
+            findViewById<View>(R.id.mediaViewerFrame).layoutParams = frameParams
+            window.decorView.systemUiVisibility =
+                (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+        } else {
+            root.setPadding(normalRootPadding, normalRootPadding, normalRootPadding, normalRootPadding)
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            applyOrientationLayout(resources.configuration.orientation)
+        }
         findViewById<Button>(R.id.btnVideoFullscreen).text = "⛶"
+        // Keep the same player and playback position while the video surface resizes.
+        videoView.player = exo
         videoView.requestLayout()
+        fullscreenOverlay.requestLayout()
+        if (wasPlaying) videoView.post { exo?.play() }
     }
 
     private fun attachEqualizer() {
