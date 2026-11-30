@@ -90,7 +90,7 @@ class MediaActivity : AppCompatActivity() {
         currentTime = findViewById(R.id.tvCurrentTime)
         durationText = findViewById(R.id.tvDuration)
         position.max = 1000
-        videoView.useController = true
+        videoView.useController = false
         videoView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
 
         findViewById<Button>(R.id.tabImages).setOnClickListener { selectTab(TAB_IMAGES) }
@@ -111,12 +111,23 @@ class MediaActivity : AppCompatActivity() {
             } else player?.stop()
             position.progress = 0
             currentTime.text = "0:00"
-            playButton.text = "▶ ÇAL"
+            playButton.text = "▶"
             stopEqualizer()
         }
         findViewById<Button>(R.id.btnPrevious).setOnClickListener { if (currentAudio > 0) playAudio(currentAudio - 1) }
         findViewById<Button>(R.id.btnNext).setOnClickListener { if (currentAudio in 0 until audios.lastIndex) playAudio(currentAudio + 1) }
         findViewById<Button>(R.id.btnMute).setOnClickListener { toggleMute() }
+        findViewById<Button>(R.id.btnVideoPlayPause).setOnClickListener {
+            player?.let { p ->
+                if (p.isPlaying) p.pause() else p.play()
+                findViewById<Button>(R.id.btnVideoPlayPause).text = if (p.isPlaying) "⏸" else "▶"
+            }
+        }
+        findViewById<Button>(R.id.btnVideoStop).setOnClickListener {
+            player?.pause()
+            player?.seekTo(0)
+            findViewById<Button>(R.id.btnVideoPlayPause).text = "▶"
+        }
 
         volume.progress = 100
         volume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -207,13 +218,13 @@ class MediaActivity : AppCompatActivity() {
             lastVolume = (volume.progress / 100f).coerceAtLeast(0.05f)
             setPlaybackVolume(0f)
             muted = true
-            findViewById<Button>(R.id.btnMute).text = "🔇 SESSİZ"
+            findViewById<Button>(R.id.btnMute).text = "🔇"
         } else {
             val restored = if (volume.progress == 0) lastVolume else volume.progress / 100f
             setPlaybackVolume(restored)
             if (volume.progress == 0) volume.progress = (restored * 100).toInt()
             muted = false
-            findViewById<Button>(R.id.btnMute).text = "🔊 SES"
+            findViewById<Button>(R.id.btnMute).text = "🔊"
         }
     }
 
@@ -228,7 +239,7 @@ class MediaActivity : AppCompatActivity() {
                 exo.volume = volume.progress / 100f
                 exo.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        if (currentTab == TAB_AUDIO && !fallbackActive) playButton.text = if (isPlaying) "⏸ DURAKLAT" else "▶ ÇAL"
+                        if (currentTab == TAB_AUDIO && !fallbackActive) playButton.text = if (isPlaying) "⏸" else "▶"
                         if (currentTab == TAB_AUDIO && !fallbackActive) {
                             if (isPlaying) startEqualizer() else stopEqualizer()
                         }
@@ -294,7 +305,7 @@ class MediaActivity : AppCompatActivity() {
 
     private fun updateAudioButtons() {
         val playing = if (fallbackActive) fallbackPlayer?.isPlaying == true else player?.isPlaying == true
-        playButton.text = if (playing) "⏸ DURAKLAT" else "▶ ÇAL"
+        playButton.text = if (playing) "⏸" else "▶"
         if (playing) startEqualizer() else stopEqualizer()
     }
 
@@ -351,10 +362,10 @@ class MediaActivity : AppCompatActivity() {
         imagePanel.visibility = if (tab == TAB_IMAGES) View.VISIBLE else View.GONE
         audioPanel.visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
         videoView.visibility = if (tab == TAB_VIDEO) View.VISIBLE else View.GONE
-        findViewById<Button>(R.id.btnPrevious).visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
-        playButton.visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
-        findViewById<Button>(R.id.btnStop).visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
-        findViewById<Button>(R.id.btnNext).visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.imageControls).visibility = if (tab == TAB_IMAGES) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.audioControls).visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.seekVolume).visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.videoControls).visibility = if (tab == TAB_VIDEO) View.VISIBLE else View.GONE
         stopEqualizer()
         showItems()
     }
