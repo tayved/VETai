@@ -45,6 +45,8 @@ class MediaLibraryActivity : AppCompatActivity() {
         playButton = findViewById(R.id.btnPlayPause)
         titleView = findViewById(R.id.tvNowPlaying)
         volume = findViewById(R.id.seekVolume)
+        findViewById<Button>(R.id.btnBackMedia).setOnClickListener { finish() }
+        findViewById<Button>(R.id.btnStopMedia).setOnClickListener { player?.stop(); playButton.text="▶ PLAY"; titleView.text="Bir dosya seçin" }
         findViewById<Button>(R.id.btnAudioTab).setOnClickListener {
             showingAudio = true; audioPanel.visibility = View.VISIBLE
             playerView.visibility = View.GONE; showItems()
