@@ -596,7 +596,7 @@ class MediaActivity : AppCompatActivity() {
         findViewById<View>(R.id.tabVideo).visibility = chrome
         findViewById<View>(R.id.tvCount).visibility = chrome
         findViewById<View>(R.id.videoControls).visibility = if (videoFullscreen) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.mediaList).parent.let { it.visibility = chrome }
+        (findViewById<View>(R.id.mediaList).parent as View).visibility = chrome
         window.decorView.systemUiVisibility = if (videoFullscreen)
             (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
             else View.SYSTEM_UI_FLAG_VISIBLE
