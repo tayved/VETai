@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:id="@+id/rootLayout" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:padding="12dp" android:background="#07111F">
     <TextView android:layout_width="match_parent" android:layout_height="52dp"
         android:text="VE-TA MEDIA" android:textColor="#7DEBFF" android:textStyle="bold"
@@ -12,7 +12,7 @@
     </LinearLayout>
     <TextView android:id="@+id/tvCount" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="MEDYA KÜTÜPHANESİ" android:textColor="#9DB7D4" android:textStyle="bold" android:textSize="12sp" android:padding="8dp"/>
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.1">
+    <FrameLayout android:id="@+id/mediaViewerFrame" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.1">
         <LinearLayout android:id="@+id/imagePanel" android:layout_width="match_parent" android:layout_height="match_parent"
             android:orientation="vertical" android:gravity="center" android:background="#101F33">
             <ImageView android:id="@+id/imagePreview" android:layout_width="match_parent" android:layout_height="0dp"
