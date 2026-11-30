@@ -15,6 +15,8 @@ import android.provider.MediaStore
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.*
+import java.io.File
+import java.io.RandomAccessFile
 import android.graphics.Matrix
 import android.provider.OpenableColumns
 import androidx.appcompat.app.AppCompatActivity
@@ -279,38 +281,121 @@ class MediaActivity : AppCompatActivity() {
     }
 
     private fun startFallbackPlayer(uri: Uri, originalError: String) {
-        try {
-            fallbackPlayer?.release()
-            fallbackActive = true
-            val mp = MediaPlayer()
-            fallbackPlayer = mp
-            mp.setOnPreparedListener {
-                it.setVolume(if (muted) 0f else volume.progress / 100f, if (muted) 0f else volume.progress / 100f)
-                selectedAudioDurationMs = it.duration.toLong()
-                durationText.text = formatTime(it.duration.toLong())
-                position.progress = 0
-                it.start()
-                updateAudioButtons()
-                startEqualizer()
-                Toast.makeText(this, "Alternatif oynatıcı kullanılıyor.", Toast.LENGTH_SHORT).show()
+        fallbackPlayer?.release()
+        fallbackActive = true
+        Toast.makeText(this, "Alternatif ses çözümleyicisi deneniyor…", Toast.LENGTH_SHORT).show()
+        Thread {
+            var preparedFile: File? = null
+            var frameOffset = 0L
+            try {
+                val isMp3 = queryDisplayName(uri).lowercase().endsWith(".mp3") ||
+                    contentResolver.getType(uri) == "audio/mpeg"
+                if (isMp3) {
+                    val source = File.createTempFile("veta_mp3_source_", ".bin", cacheDir)
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        source.outputStream().use { output -> input.copyTo(output) }
+                    } ?: throw IllegalStateException("Dosya okunamadı")
+                    preparedFile = source
+                    frameOffset = findFirstMp3Frame(source)
+                    if (frameOffset < 0L) throw IllegalArgumentException("Geçerli MP3 ses karesi bulunamadı")
+                }
+                runOnUiThread {
+                    try {
+                        val mp = MediaPlayer()
+                        fallbackPlayer = mp
+                        mp.setOnPreparedListener {
+                            it.setVolume(if (muted) 0f else volume.progress / 100f, if (muted) 0f else volume.progress / 100f)
+                            selectedAudioDurationMs = it.duration.toLong()
+                            durationText.text = formatTime(it.duration.toLong())
+                            position.progress = 0
+                            it.start()
+                            updateAudioButtons()
+                            startEqualizer()
+                            Toast.makeText(this, if (frameOffset > 0L) "MP3 başındaki bozuk veri atlandı; alternatif oynatıcı kullanılıyor." else "Alternatif oynatıcı kullanılıyor.", Toast.LENGTH_LONG).show()
+                        }
+                        mp.setOnCompletionListener {
+                            playButton.text = "▶"
+                            position.progress = 1000
+                            stopEqualizer()
+                        }
+                        mp.setOnErrorListener { _, what, extra ->
+                            fallbackActive = false
+                            stopEqualizer()
+                            Toast.makeText(this, "Ses açılamadı (Exo: $originalError, sistem: $what/$extra).", Toast.LENGTH_LONG).show()
+                            true
+                        }
+                        if (preparedFile != null) {
+                            RandomAccessFile(preparedFile, "r").use { raf ->
+                                mp.setDataSource(raf.fd, frameOffset, raf.length() - frameOffset)
+                            }
+                        } else {
+                            mp.setDataSource(this, uri)
+                        }
+                        mp.prepareAsync()
+                    } catch (e: Exception) {
+                        fallbackActive = false
+                        Toast.makeText(this, "Alternatif oynatıcı başlatılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                preparedFile?.delete()
+                runOnUiThread {
+                    fallbackActive = false
+                    Toast.makeText(this, "MP3 açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                }
             }
-            mp.setOnCompletionListener {
-                playButton.text = "▶ ÇAL"
-                position.progress = 1000
-                stopEqualizer()
+        }.start()
+    }
+
+    // Finds a valid MPEG Layer III frame and verifies that the next frame is aligned.
+    // Returns the byte offset, or -1 when no valid frame is found.
+    private fun findFirstMp3Frame(file: File): Long {
+        RandomAccessFile(file, "r").use { raf ->
+            val limit = minOf(raf.length() - 4L, 1024L * 1024L)
+            var offset = 0L
+            while (offset <= limit) {
+                raf.seek(offset)
+                val b0 = raf.read()
+                val b1 = raf.read()
+                val b2 = raf.read()
+                val b3 = raf.read()
+                if (b3 < 0) break
+                val header = (b0 shl 24) or (b1 shl 16) or (b2 shl 8) or b3
+                val frameLength = mp3FrameLength(header) ?: run { offset++; continue }
+                val next = offset + frameLength
+                if (next + 4L <= raf.length()) {
+                    raf.seek(next)
+                    val n0 = raf.read(); val n1 = raf.read(); val n2 = raf.read(); val n3 = raf.read()
+                    val nextHeader = (n0 shl 24) or (n1 shl 16) or (n2 shl 8) or n3
+                    if (mp3FrameLength(nextHeader) != null) return offset
+                } else if (offset == 0L) {
+                    return offset
+                }
+                offset++
             }
-            mp.setOnErrorListener { _, what, extra ->
-                fallbackActive = false
-                stopEqualizer()
-                Toast.makeText(this, "MP3 açılamadı (Exo: $originalError, sistem: $what/$extra). Dosya kodlaması desteklenmiyor olabilir.", Toast.LENGTH_LONG).show()
-                true
-            }
-            mp.setDataSource(this, uri)
-            mp.prepareAsync()
-        } catch (e: Exception) {
-            fallbackActive = false
-            Toast.makeText(this, "MP3 açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
         }
+        return -1L
+    }
+
+    private fun mp3FrameLength(header: Int): Int? {
+        if ((header ushr 21) and 0x7FF != 0x7FF) return null
+        val version = (header ushr 19) and 0x3
+        val layer = (header ushr 17) and 0x3
+        val bitrateIndex = (header ushr 12) and 0xF
+        val sampleIndex = (header ushr 10) and 0x3
+        val padding = (header ushr 9) and 0x1
+        if (version == 1 || layer != 1 || bitrateIndex == 0 || bitrateIndex == 15 || sampleIndex == 3) return null
+        val mpeg1Bitrates = intArrayOf(0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0)
+        val mpeg2Bitrates = intArrayOf(0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0)
+        val rates = when (version) {
+            3 -> intArrayOf(44100, 48000, 32000)
+            2 -> intArrayOf(22050, 24000, 16000)
+            else -> intArrayOf(11025, 12000, 8000)
+        }
+        val bitrate = (if (version == 3) mpeg1Bitrates else mpeg2Bitrates)[bitrateIndex] * 1000
+        val sampleRate = rates[sampleIndex]
+        return if (version == 3) (144 * bitrate / sampleRate) + padding
+            else (72 * bitrate / sampleRate) + padding
     }
 
     private fun updateAudioButtons() {
