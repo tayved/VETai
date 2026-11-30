@@ -1109,13 +1109,12 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         cornerRadii = if (isUser) floatArrayOf(dp(18).toFloat(), dp(18).toFloat(), dp(5).toFloat(), dp(5).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat()) else floatArrayOf(dp(5).toFloat(), dp(5).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat())
     }
 
-    private fun addBubbleView(message: TextView, isUser: Boolean) {
+    private fun addBubbleView(message: View, isUser: Boolean) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (isUser) Gravity.END else Gravity.START
             setPadding(dp(2), dp(4), dp(2), dp(4))
         }
-        message.maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
         row.addView(message)
         binding.chatContainer.addView(row)
     }
@@ -1123,20 +1122,36 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun addChatBubble(text: String, isUser: Boolean) {
         val clean = text.trim()
         if (clean.isBlank()) return
-        chatHistory.append(if (isUser) "Siz: " else "VT AI: ").append(clean).append("\n\n")
-        val bubble = TextView(this).apply {
-            this.text = clean
-            textSize = 15f
-            setTextColor(if (isUser) Color.rgb(34, 54, 91) else Color.rgb(43, 52, 68))
-            setLineSpacing(dp(3).toFloat(), 1f)
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            setTextIsSelectable(true) // Mesaj içindeki istenen metin bölümü seçilip kopyalanabilir.
+        chatHistory.append(if (isUser) "Siz: " else "VT AI: ").append(clean).append("\\n\\n")
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(3), dp(8), dp(8))
             background = bubbleBackground(isUser)
         }
-        addBubbleView(bubble, isUser)
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        val copy = TextView(this).apply {
+            text = "⧉"; textSize = 18f; gravity = Gravity.CENTER
+            setTextColor(Color.rgb(74, 105, 150)); setPadding(dp(8), dp(2), dp(8), dp(2))
+            contentDescription = "Bu mesajı kopyala"
+            setOnClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("VETA AI mesajı", clean))
+                android.widget.Toast.makeText(this@ChatActivity, "Mesaj kopyalandı", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        header.addView(copy)
+        card.addView(header)
+        val message = TextView(this).apply {
+            this.text = clean; textSize = 15f
+            setTextColor(if (isUser) Color.rgb(34, 54, 91) else Color.rgb(43, 52, 68))
+            setLineSpacing(dp(3).toFloat(), 1f); setPadding(dp(6), dp(4), dp(6), dp(4))
+            setTextIsSelectable(true)
+        }
+        card.addView(message)
+        card.maxWidth = (resources.displayMetrics.widthPixels * 0.84f).toInt()
+        addBubbleView(card, isUser)
         binding.scrollView.post { binding.scrollView.fullScroll(View.FOCUS_DOWN) }
     }
-
     private fun appendToChat(text: String) {
         addChatBubble(text, false)
     }
