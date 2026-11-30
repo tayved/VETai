@@ -162,6 +162,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
         requestInitialPermissions()
+        if (intent.getBooleanExtra("open_alarm_settings", false)) binding.root.post { showAlarmSettings() }
         binding.etMessage.setOnEditorActionListener { _, actionId, event ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
                 (event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_UP)) {
@@ -702,19 +703,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun showSettingsMenu() {
-        val items = arrayOf("API", "ALARM", "ARCHIVE", "AI NAME")
-        AlertDialog.Builder(this)
-            .setTitle("SETTING")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showApiManager()
-                    1 -> showAlarmSettings()
-                    2 -> startActivity(Intent(this, ArchiveActivity::class.java))
-                    3 -> editAssistantName()
-                }
-            }
-            .setNegativeButton("BACK", null)
-            .show()
+        startActivity(Intent(this, SettingsActivity::class.java))
     }
 
     private fun getAssistantName(): String =
@@ -1051,13 +1040,6 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val query = remainder.removePrefix(":").removePrefix("：").removePrefix("-").trim()
         return query.takeIf { it.isNotBlank() }
     }
-
-    private fun copyChat() {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("VT AI sohbeti", chatHistory.toString()))
-        appendToChat("Sohbetin tamamı panoya kopyalandı.\n\n")
-    }
-
 
     private fun appendDownloadCard(filename: String, mimeType: String, base64: String) {
         val safeName = filename.replace("/", "_").replace("\\", "_")
