@@ -22,6 +22,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.view.View
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.*
 import java.io.File
@@ -80,6 +82,9 @@ class MediaActivity : AppCompatActivity() {
     private lateinit var fullscreenDuration: TextView
     private lateinit var fullscreenPlay: Button
     private lateinit var list: LinearLayout
+    private lateinit var imageSearch: EditText
+    private lateinit var audioSearch: EditText
+    private lateinit var videoSearch: EditText
     private lateinit var imagePanel: View
     private lateinit var audioPanel: View
     private lateinit var videoView: PlayerView
@@ -172,6 +177,17 @@ class MediaActivity : AppCompatActivity() {
             override fun handleOnBackPressed() { toggleVideoFullscreen() }
         }.also { fullscreenBackCallback = it })
         list = findViewById(R.id.mediaList)
+        imageSearch = findViewById(R.id.imageSearch)
+        audioSearch = findViewById(R.id.audioSearch)
+        videoSearch = findViewById(R.id.videoSearch)
+        fun bindSearch(field: EditText) {
+            field.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { showItems() }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+        }
+        bindSearch(imageSearch); bindSearch(audioSearch); bindSearch(videoSearch)
         normalRootPadding = (12 * resources.displayMetrics.density).toInt()
         imagePanel = findViewById(R.id.imagePanel)
         audioPanel = findViewById(R.id.audioPanel)
@@ -722,6 +738,9 @@ class MediaActivity : AppCompatActivity() {
         audioPanel.visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
         videoView.visibility = if (tab == TAB_VIDEO) View.VISIBLE else View.GONE
         findViewById<View>(R.id.imageControls).visibility = if (tab == TAB_IMAGES) View.VISIBLE else View.GONE
+        imageSearch.visibility = if (tab == TAB_IMAGES) View.VISIBLE else View.GONE
+        audioSearch.visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
+        videoSearch.visibility = if (tab == TAB_VIDEO) View.VISIBLE else View.GONE
         findViewById<View>(R.id.audioControls).visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
         findViewById<View>(R.id.seekVolume).visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
         findViewById<View>(R.id.videoControls).visibility = if (tab == TAB_VIDEO) View.VISIBLE else View.GONE
@@ -752,13 +771,27 @@ class MediaActivity : AppCompatActivity() {
     private fun showItems() {
         list.removeAllViews()
         val items = when (currentTab) { TAB_IMAGES -> images; TAB_AUDIO -> audios; else -> videos }
+        val query = when (currentTab) {
+            TAB_IMAGES -> imageSearch.text.toString()
+            TAB_AUDIO -> audioSearch.text.toString()
+            else -> videoSearch.text.toString()
+        }.trim()
+        val filteredItems = items.withIndex().filter { (_, item) ->
+            query.isBlank() || item.name.contains(query, ignoreCase = true) ||
+                item.folderPath.contains(query, ignoreCase = true)
+        }.sortedWith(compareBy<IndexedValue<MediaFile>>(
+            { entry -> if (query.isNotBlank() && entry.value.name.startsWith(query, ignoreCase = true)) 0 else if (query.isNotBlank() && entry.value.name.contains(query, ignoreCase = true)) 1 else 2 },
+            { entry -> entry.value.name.lowercase() }
+        ))
         findViewById<View>(R.id.tvCount).visibility = View.GONE
-        if (items.isEmpty()) {
+        if (filteredItems.isEmpty()) {
             list.addView(TextView(this).apply { text = "Bu kategoride dosya bulunamadı."; textSize = 15f; setTextColor(0xFFEAF5FF.toInt()); setPadding(18, 24, 18, 24) })
         }
         val highlightedAudio = if (currentTab == TAB_AUDIO) (pendingAudioIndex ?: currentAudio) else -1
         val highlightedVideo = if (currentTab == TAB_VIDEO) (pendingVideoIndex ?: currentVideo) else -1
-        items.take(displayedItemsLimit).forEachIndexed { index, item ->
+        filteredItems.take(displayedItemsLimit).forEach { entry ->
+            val index = entry.index
+            val item = entry.value
             val isCurrentAudio = currentTab == TAB_AUDIO && index == highlightedAudio
             val isCurrentVideo = currentTab == TAB_VIDEO && index == highlightedVideo
             val isCurrentImage = currentTab == TAB_IMAGES && index == currentImage
@@ -810,8 +843,8 @@ class MediaActivity : AppCompatActivity() {
             list.addView(row, LinearLayout.LayoutParams(-1, -2))
             list.addView(View(this).apply { setBackgroundColor(0xFF26394D.toInt()) }, LinearLayout.LayoutParams(-1, 1))
         }
-        if (items.size > displayedItemsLimit) {
-            val remaining = items.size - displayedItemsLimit
+        if (filteredItems.size > displayedItemsLimit) {
+            val remaining = filteredItems.size - displayedItemsLimit
             list.addView(Button(this).apply {
                 text = "Daha fazla dosya göster  (+$remaining)"
                 textSize = 13f
@@ -819,7 +852,7 @@ class MediaActivity : AppCompatActivity() {
                 background = resources.getDrawable(R.drawable.play_button_background, theme)
                 backgroundTintList = ColorStateList.valueOf(0xFF245B76.toInt())
                 setOnClickListener {
-                    displayedItemsLimit = (displayedItemsLimit + 120).coerceAtMost(items.size)
+                    displayedItemsLimit = (displayedItemsLimit + 120).coerceAtMost(filteredItems.size)
                     showItems()
                 }
             }, LinearLayout.LayoutParams(-1, (48 * resources.displayMetrics.density).toInt()))
