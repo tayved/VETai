@@ -1042,28 +1042,47 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun extractWebQuery(message: String): String? {
-        val normalized = message.trim().lowercase(Locale("tr", "TR"))
-        val prefixes = listOf(
-            "internette arama yap", "internetten arama yap", "internette araştırma yap", "internetten araştırma yap",
-            "internette araştır", "internetten araştır", "internette ara", "internetten ara",
-            "web'de ara", "webde ara", "web'de araştır", "webde araştır",
-            "google'da ara", "googleda ara", "google'da araştır"
+        // Türkçe büyük/küçük I farkını gider; komutun farklı yazımlarını da tanı.
+        val normalized = message.trim().lowercase(Locale("tr", "TR")).replace('ı', 'i')
+        val command = Regex(
+            """(?:internette|internetten|internet'te|internet'ten|webde|web'de|google'da|googleda)\\s+(?:(?:canli|guncel)\\s+)?(?:arama\\s+yap|arastirma\\s+yap|arastir|ara|bul)""",
+            RegexOption.IGNORE_CASE
         )
-        val prefix = prefixes.firstOrNull { normalized.startsWith(it) }
-        if (prefix != null) {
-            val remainder = message.trim().substring(prefix.length).trimStart()
-            val query = remainder.removePrefix(":").removePrefix("：").removePrefix("-").trim()
-            return query.takeIf { it.isNotBlank() }
+        val leading = Regex(
+            """^\\s*(?:vt\\s*ai[, :]\\s*)?(?:internette|internetten|internet'te|internet'ten|webde|web'de|google'da|googleda)\\s+(?:(?:canli|guncel)\\s+)?(?:arama\\s+yap|arastirma\\s+yap|arastir|ara|bul)\\s*[:：-]?\\s*(.+?)\\s*[.!?]*$""",
+            RegexOption.IGNORE_CASE
+        )
+        val leadingMatch = leading.find(normalized)
+        if (leadingMatch != null) {
+            return leadingMatch.groupValues[1].trim().takeIf { it.isNotBlank() }
         }
-        val patterns = listOf(
-            Regex("""(?iu)(?:internette|internetten|web(?:'de|de)|google(?:'da|da))\s+(?:ara|araştır|arama yap|araştırma yap|bul)\s*[:：-]?\s*(.+)$"""),
-            Regex("""(?iu)^(.+?)\s+(?:internette|internetten|web(?:'de|de)|google(?:'da|da))\s+(?:ara|araştır|arama yap|araştırma yap|bul)\s*[?.!]*$"""),
-            Regex("""(?iu)^(?:internette|internetten)\s+(.+?)\s+(?:ara|araştır|bul)\s*[?.!]*$""")
+
+        // "Ankara'daki su kesintisini internetten ara" gibi cümle sonundaki komutlar.
+        val trailing = Regex(
+            """^(.+?)\\s+(?:internette|internetten|internet'te|internet'ten|webde|web'de|google'da|googleda)\\s+(?:(?:canli|guncel)\\s+)?(?:arama\\s+yap|arastirma\\s+yap|arastir|ara|bul)\\s*[?.!]*$""",
+            RegexOption.IGNORE_CASE
         )
-        for (pattern in patterns) {
-            val match = pattern.find(message.trim()) ?: continue
-            val query = if (pattern.pattern.startsWith("(?iu)^(.+?")) match.groupValues.getOrNull(1) else match.groupValues.getOrNull(1)
-            if (!query.isNullOrBlank()) return query.trim().removeSuffix("?").trim()
+        val trailingMatch = trailing.find(normalized)
+        if (trailingMatch != null) {
+            return trailingMatch.groupValues[1].trim().takeIf { it.isNotBlank() }
+        }
+
+        // "İnternetten Ankara su kesintisi hakkında bilgi bul" biçimi.
+        val topicAfterInternet = Regex(
+            """^(?:internette|internetten|internet'te|internet'ten|webde|web'de|google'da|googleda)\\s+(.+?)\\s+(?:ara|arastir|bul)\\s*[?.!]*$""",
+            RegexOption.IGNORE_CASE
+        )
+        val topicMatch = topicAfterInternet.find(normalized)
+        if (topicMatch != null) {
+            return topicMatch.groupValues[1].trim().takeIf { it.isNotBlank() }
+        }
+
+        // Komut ifadesi cümlenin ortasında da geçebilir.
+        val commandMatch = command.find(normalized)
+        if (commandMatch != null) {
+            val query = normalized.substring(commandMatch.range.last + 1)
+                .trim().trimStart(':', '：', '-', ' ')
+            if (query.isNotBlank()) return query.trimEnd('.', '!', '?')
         }
         return null
     }
