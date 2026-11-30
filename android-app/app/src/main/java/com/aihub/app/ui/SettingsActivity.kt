@@ -10,6 +10,11 @@ import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import com.aihub.app.ApiConfigStore
 import com.aihub.app.ApiProfile
+import com.aihub.app.TokenBudget
+import com.aihub.app.ApiClient
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 import com.aihub.app.R
 
 class SettingsActivity : AppCompatActivity() {
@@ -79,6 +84,97 @@ class SettingsActivity : AppCompatActivity() {
         drawTabs()
         drawSection()
         drawActions()
+    }
+
+
+    private fun loadServerApiCards() {
+        lifecycleScope.launch {
+            try {
+                val health = JSONObject(ApiClient.get("/health"))
+                val providers = health.optJSONArray("configuredProviders") ?: org.json.JSONArray()
+                panel.addView(TextView(this@SettingsActivity).apply {
+                    text = "SUNUCUDA YÜKLÜ API SERVİSLERİ"
+                    textSize = 13f
+                    setTextColor(Color.rgb(45, 68, 103))
+                    setPadding(0, dp(12), 0, dp(6))
+                }, 0)
+                for (i in 0 until providers.length()) {
+                    val provider = providers.optString(i).trim()
+                    if (provider.isBlank()) continue
+                    val budget = ApiConfigStore.getBudgets(this@SettingsActivity).firstOrNull { it.provider.equals(provider, true) }
+                    val total = budget?.tokenLimit ?: 0L
+                    val spent = budget?.tokensUsed ?: 0L
+                    val remaining = if (total > 0L) (total - spent).coerceAtLeast(0L) else -1L
+                    val percent = if (total > 0L) ((spent.toDouble() / total) * 100).toInt().coerceIn(0, 100) else 0
+                    val card = LinearLayout(this@SettingsActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                        background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(10).toFloat() }
+                        setOnClickListener { editServerBudget(provider) }
+                    }
+                    card.addView(TextView(this@SettingsActivity).apply {
+                        text = "● SUNUCUDA ETKİN  " + provider.uppercase()
+                        textSize = 14f
+                        setTextColor(0xff263449.toInt())
+                    })
+                    card.addView(TextView(this@SettingsActivity).apply {
+                        text = "Token limiti: " + (if (total > 0L) total.toString() else "Tanımlanmadı") +
+                            "\nKullanılan: " + spent +
+                            "\nKalan: " + (if (remaining >= 0L) remaining.toString() else "Tanımlanmadı") +
+                            "\nKullanım: " + (if (total > 0L) "$percent%" else "Limit girilmedi") +
+                            "\nYenilenme: " + (budget?.renewalDate?.ifBlank { "Belirtilmedi" } ?: "Belirtilmedi") +
+                            "\nToken bilgilerini düzenlemek için dokun"
+                        textSize = 12f
+                        setTextColor(0xff596579.toInt())
+                    })
+                    if (total > 0L) card.addView(ProgressBar(this@SettingsActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        max = 100
+                        progress = percent
+                    }, LinearLayout.LayoutParams(-1, dp(8)))
+                    panel.addView(card, 0, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+                }
+                if (providers.length() == 0) panel.addView(TextView(this@SettingsActivity).apply {
+                    text = "Sunucuda etkin API bulunamadı."
+                    setTextColor(Color.DKGRAY)
+                }, 0)
+            } catch (e: Exception) {
+                panel.addView(TextView(this@SettingsActivity).apply {
+                    text = "Sunucu API listesi alınamadı: " + (e.localizedMessage ?: "Bağlantı hatası")
+                    setTextColor(Color.RED)
+                }, 0)
+            }
+        }
+    }
+
+    private fun editServerBudget(provider: String) {
+        val old = ApiConfigStore.getBudgets(this).firstOrNull { it.provider.equals(provider, true) }
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        fun input(hintText: String, value: String, type: Int): EditText {
+            val edit = EditText(this).apply { hint = hintText; setText(value); inputType = type; isSingleLine = true }
+            form.addView(edit)
+            return edit
+        }
+        val total = input("Toplam token limiti", old?.tokenLimit?.toString().orEmpty(), InputType.TYPE_CLASS_NUMBER)
+        val spent = input("Kullanılan token", old?.tokensUsed?.toString() ?: "0", InputType.TYPE_CLASS_NUMBER)
+        val date = input("Yenilenme tarihi (YYYY-AA-GG)", old?.renewalDate.orEmpty(), InputType.TYPE_CLASS_TEXT)
+        android.app.AlertDialog.Builder(this)
+            .setTitle(provider.uppercase() + " • Token bilgileri")
+            .setView(form)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val limitValue = total.text.toString().toLongOrNull() ?: 0L
+                val usedValue = spent.text.toString().toLongOrNull() ?: 0L
+                if (limitValue < 0L || usedValue < 0L) {
+                    Toast.makeText(this, "Token değerleri negatif olamaz.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val budgets = ApiConfigStore.getBudgets(this).filterNot { it.provider.equals(provider, true) }.toMutableList()
+                budgets.add(TokenBudget(provider, limitValue, usedValue, date.text.toString().trim()))
+                ApiConfigStore.saveBudgets(this, budgets)
+                drawSection()
+                Toast.makeText(this, "Token bilgileri kaydedildi.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("İptal", null)
+            .show()
     }
 
     private fun drawTabs() {
@@ -153,6 +249,7 @@ class SettingsActivity : AppCompatActivity() {
                     }, LinearLayout.LayoutParams(-1, dp(8)))
                     panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
                 }
+                loadServerApiCards()
                 label(if (selected == null) "YENİ API PROFİLİ" else "API PROFİLİNİ DÜZENLE")
                 val p = selected
                 apiName = field("Servis adı", p?.name.orEmpty())
