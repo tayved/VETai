@@ -114,12 +114,31 @@ class SettingsActivity : AppCompatActivity() {
             "API" -> {
                 label("KAYITLI API SERVİSLERİ  •  Düzenlemek için bir kayıt seçin")
                 ApiConfigStore.get(this).forEach { profile ->
-                    val item = Button(this).apply {
-                        text = (if (profile.enabled) "● " else "○ ") + profile.name + "  /  " + profile.model
-                        textSize = 12f
+                    val total = profile.tokenLimit
+                    val spent = profile.tokensUsed.coerceAtLeast(0)
+                    val remaining = if (total > 0) (total - spent).coerceAtLeast(0) else -1L
+                    val percent = if (total > 0) ((spent.toDouble() / total) * 100).toInt().coerceIn(0, 100) else 0
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                        background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(10).toFloat() }
                         setOnClickListener { selected = profile; drawSection(); drawActions() }
                     }
-                    panel.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+                    card.addView(TextView(this).apply {
+                        text = (if (profile.enabled) "● ETKİN  " else "○ PASİF  ") + profile.name + " • " + profile.model
+                        textSize = 14f; setTextColor(0xff263449.toInt())
+                    })
+                    card.addView(TextView(this).apply {
+                        text = "Token limiti: " + if (total > 0) total.toString() else "Belirtilmedi"
+                        text = text.toString() + "\\nKullanılan: " + spent + "\\nKalan: " + if (remaining >= 0) remaining.toString() else "Belirtilmedi"
+                        text = text.toString() + "\\nKullanım: " + if (total > 0) percent.toString() + "%" else "Limit girilmedi"
+                        text = text.toString() + "\\nYenilenme: " + if (profile.renewalDate.isBlank()) "Belirtilmedi" else profile.renewalDate
+                        textSize = 12f; setTextColor(0xff596579.toInt())
+                    })
+                    card.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        max = 100; progress = percent; visibility = if (total > 0) View.VISIBLE else View.GONE
+                    }, LinearLayout.LayoutParams(-1, dp(8)))
+                    panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
                 }
                 label(if (selected == null) "YENİ API PROFİLİ" else "API PROFİLİNİ DÜZENLE")
                 val p = selected
@@ -136,16 +155,26 @@ class SettingsActivity : AppCompatActivity() {
                 label("Token kullanımı ve yenilenme tarihi manuel takip edilir.")
             }
             "ALARM" -> {
-                label("ALARM VE HATIRLATICI")
-                label("Alarm müziği, ses seviyesi ve kayıtlı hatırlatıcıları yönet.")
-                actionButton("ALARM AYARLARINI AÇ") {
-                    startActivity(Intent(this, ChatActivity::class.java).putExtra("open_alarm_settings", true))
-                }
+                label("ALARM VE HATIRLATICILAR")
+                label("Alarm ayarları bu görüntüleyicide doğrudan düzenlenir.")
+                actionButton("MÜZİK SEÇ") { startActivity(Intent(this, ChatActivity::class.java).putExtra("open_alarm_settings", true)) }
+                label("Kayıtlı hatırlatıcıları yönetmek ve ses seviyesini değiştirmek için üstteki müzik seçimi yerine mevcut alarm yönetim ekranı kullanılabilir.")
             }
             "ARŞİV" -> {
-                label("DOSYA VE SOHBET ARŞİVİ")
-                label("Kaydedilmiş dosyaları görüntüle ve arşiv kayıtlarını yönet.")
-                actionButton("ARŞİVİ GÖRÜNTÜLE") { startActivity(Intent(this, ArchiveActivity::class.java)) }
+                val files = com.aihub.app.archive.ArchiveStore.files(this)
+                val total = files.sumOf { it.length() }
+                label("ARŞİV • " + files.size + " DOSYA • " + android.text.format.Formatter.formatShortFileSize(this, total))
+                if (files.isEmpty()) label("Arşivde henüz dosya yok.")
+                files.forEach { file ->
+                    val item = TextView(this).apply {
+                        text = "📄 " + file.name + "\\n" + android.text.format.Formatter.formatShortFileSize(this@SettingsActivity, file.length())
+                        textSize = 14f; setTextColor(Color.rgb(45,68,103)); setPadding(dp(10),dp(10),dp(10),dp(10))
+                        setOnClickListener {
+                            startActivity(Intent(this@SettingsActivity, FileActivity::class.java).putExtra("file_path", file.absolutePath))
+                        }
+                    }
+                    panel.addView(item, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(5) })
+                }
             }
             "AI NAME" -> {
                 label("ASİSTANIN ADI")
@@ -203,15 +232,7 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 action("EKLE") { nameField?.setText("") }
             }
-            else -> {
-                action("GÜNCELLE") { drawSection() }
-                action("İPTAL") { finish() }
-                action("SİL") { Toast.makeText(this, "Silme işlemi ilgili yönetim ekranından yapılır.", Toast.LENGTH_SHORT).show() }
-                action("EKLE") {
-                    if (section == "ALARM") startActivity(Intent(this, ChatActivity::class.java).putExtra("open_alarm_settings", true))
-                    else startActivity(Intent(this, ArchiveActivity::class.java))
-                }
-            }
+            else -> { /* ALARM ve ARŞİV içerikleri doğrudan görüntüleyicide gösterilir. */ }
         }
     }
 
