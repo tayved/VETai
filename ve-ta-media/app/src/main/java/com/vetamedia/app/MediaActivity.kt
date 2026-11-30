@@ -7,7 +7,7 @@ import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
-import android.media.audiofx.EnvironmentalReverb
+import android.media.audiofx.Equalizer
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -54,8 +54,9 @@ class MediaActivity : AppCompatActivity() {
     private var lastVolume = 1f
     private var zoom = 1f
     private var imageRotation = 0f
-    private var echoLevel = 0
-    private var reverb: EnvironmentalReverb? = null
+    private var equalizer: Equalizer? = null
+    private val equalizerLevels = IntArray(10)
+    private val equalizerFrequencies = intArrayOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
     private var videoFullscreen = false
     private lateinit var videoPosition: SeekBar
     private lateinit var videoCurrentTime: TextView
@@ -195,8 +196,12 @@ class MediaActivity : AppCompatActivity() {
         })
         findViewById<Button>(R.id.btnRotateLeft).setOnClickListener { rotateImage(-90f) }
         findViewById<Button>(R.id.btnRotateRight).setOnClickListener { rotateImage(90f) }
-        findViewById<Button>(R.id.btnEchoDown).setOnClickListener { setEchoLevel(echoLevel - 1) }
-        findViewById<Button>(R.id.btnEchoUp).setOnClickListener { setEchoLevel(echoLevel + 1) }
+        for (band in 0 until 10) {
+            val upId = resources.getIdentifier("eqUp${band + 1}", "id", packageName)
+            val downId = resources.getIdentifier("eqDown${band + 1}", "id", packageName)
+            findViewById<Button>(upId).setOnClickListener { changeEqualizerBand(band, 1) }
+            findViewById<Button>(downId).setOnClickListener { changeEqualizerBand(band, -1) }
+        }
         videoPosition.max = 1000
         videoPosition.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, value: Int, fromUser: Boolean) {}
@@ -299,7 +304,7 @@ class MediaActivity : AppCompatActivity() {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         if (currentTab == TAB_AUDIO && !fallbackActive) playButton.text = if (isPlaying) "⏸" else "▶"
                         if (currentTab == TAB_AUDIO && !fallbackActive) {
-                            if (isPlaying) startEqualizer() else stopEqualizer()
+                            if (isPlaying) { attachEqualizer(); startEqualizer() } else stopEqualizer()
                         }
                     }
                     override fun onPlaybackStateChanged(state: Int) {
@@ -360,6 +365,7 @@ class MediaActivity : AppCompatActivity() {
                             position.progress = 0
                             it.start()
                             updateAudioButtons()
+                            attachEqualizer()
                             startEqualizer()
                             Toast.makeText(this, if (frameOffset > 0L) "MP3 başındaki bozuk veri atlandı; alternatif oynatıcı kullanılıyor." else "Alternatif oynatıcı kullanılıyor.", Toast.LENGTH_LONG).show()
                         }
@@ -579,13 +585,30 @@ class MediaActivity : AppCompatActivity() {
         }
     }
 
-    private fun rotateImage(degrees: Float) {
-        imageRotation = (imageRotation + degrees) % 360f
+    private fun applyImageTransform() {
+        val drawable = imagePreview.drawable ?: return
+        val viewW = imagePreview.width.toFloat()
+        val viewH = imagePreview.height.toFloat()
+        if (viewW <= 0f || viewH <= 0f) return
+        val sourceW = drawable.intrinsicWidth.toFloat().coerceAtLeast(1f)
+        val sourceH = drawable.intrinsicHeight.toFloat().coerceAtLeast(1f)
+        val radians = Math.toRadians(imageRotation.toDouble())
+        val rotatedW = kotlin.math.abs(sourceW * kotlin.math.cos(radians)) + kotlin.math.abs(sourceH * kotlin.math.sin(radians))
+        val rotatedH = kotlin.math.abs(sourceW * kotlin.math.sin(radians)) + kotlin.math.abs(sourceH * kotlin.math.cos(radians))
+        val fit = minOf(viewW / rotatedW, viewH / rotatedH)
+        val scale = fit * zoom
         val matrix = Matrix()
-        matrix.postRotate(imageRotation, imagePreview.width / 2f, imagePreview.height / 2f)
-        matrix.postScale(zoom, zoom, imagePreview.width / 2f, imagePreview.height / 2f)
+        matrix.postTranslate(-sourceW / 2f, -sourceH / 2f)
+        matrix.postScale(scale, scale)
+        matrix.postRotate(imageRotation)
+        matrix.postTranslate(viewW / 2f, viewH / 2f)
         imagePreview.scaleType = ImageView.ScaleType.MATRIX
         imagePreview.imageMatrix = matrix
+    }
+
+    private fun rotateImage(degrees: Float) {
+        imageRotation = (imageRotation + degrees + 360f) % 360f
+        applyImageTransform()
     }
 
     private fun toggleVideoFullscreen() {
@@ -604,20 +627,30 @@ class MediaActivity : AppCompatActivity() {
         videoView.requestLayout()
     }
 
-    private fun setEchoLevel(level: Int) {
-        echoLevel = level.coerceIn(0, 10)
-        findViewById<TextView>(R.id.tvEchoLabel).text = "EKO  $echoLevel"
+    private fun attachEqualizer() {
         try {
-            reverb?.release()
+            equalizer?.release()
             val session = if (fallbackActive) fallbackPlayer?.audioSessionId ?: 0 else player?.audioSessionId ?: 0
-            if (session > 0 && echoLevel > 0) {
-                reverb = EnvironmentalReverb(0, session).apply {
-                    enabled = true
-                    reverbLevel = (echoLevel * 100).toShort()
-                    roomLevel = (echoLevel * -80).toShort()
+            if (session <= 0) { equalizer = null; return }
+            equalizer = Equalizer(0, session).apply {
+                enabled = true
+                for (i in 0 until numberOfBands.toInt()) {
+                    val center = getCenterFreq(i.toShort()).toInt() / 1000
+                    val target = equalizerFrequencies.indices.minByOrNull { kotlin.math.abs(equalizerFrequencies[it] - center) } ?: 0
+                    if (kotlin.math.abs(equalizerFrequencies[target] - center) <= maxOf(35, center / 2)) {
+                        val range = bandLevelRange
+                        setBandLevel(i.toShort(), (equalizerLevels[target] * 100).coerceIn(range[0].toInt(), range[1].toInt()).toShort())
+                    }
                 }
-            } else reverb = null
-        } catch (_: Exception) { reverb = null }
+            }
+        } catch (_: Exception) { equalizer = null }
+    }
+
+    private fun changeEqualizerBand(index: Int, delta: Int) {
+        equalizerLevels[index] = (equalizerLevels[index] + delta).coerceIn(-12, 12)
+        val labelId = resources.getIdentifier("eqValue${index + 1}", "id", packageName)
+        findViewById<TextView>(labelId).text = "${equalizerLevels[index]} dB"
+        attachEqualizer()
     }
 
     private fun loadArtwork(uri: Uri) {
@@ -633,7 +666,12 @@ class MediaActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        window.decorView.post { videoView.requestLayout(); imagePreview.requestLayout(); audioPanel.requestLayout() }
+        window.decorView.post {
+            videoView.requestLayout()
+            imagePreview.requestLayout()
+            audioPanel.requestLayout()
+            applyImageTransform()
+        }
     }
 
     private fun changeZoom(factor: Float) {
@@ -642,7 +680,7 @@ class MediaActivity : AppCompatActivity() {
         val matrix = Matrix()
         matrix.postRotate(imageRotation, imagePreview.width / 2f, imagePreview.height / 2f)
         matrix.postScale(zoom, zoom, imagePreview.width / 2f, imagePreview.height / 2f)
-        imagePreview.imageMatrix = matrix
+        applyImageTransform()
     }
 
     private fun resetZoom() {
@@ -674,7 +712,7 @@ class MediaActivity : AppCompatActivity() {
             exo.prepare()
             exo.play()
             if (audio) {
-                setEchoLevel(echoLevel)
+                attachEqualizer()
                 titleView.text = item.name
                 position.progress = 0
                 currentTime.text = "0:00"
@@ -727,8 +765,8 @@ class MediaActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacks(progressTask)
         stopEqualizer()
-        reverb?.release()
-        reverb = null
+        equalizer?.release()
+        equalizer = null
         videoView.player = null
         player?.release()
         player = null
