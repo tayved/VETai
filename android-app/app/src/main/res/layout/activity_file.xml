@@ -3,13 +3,18 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:fillViewport="true" android:background="#DDF3FA">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="12dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="8dp">
+            <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="EDIT FILE" android:textStyle="bold" android:textSize="20sp" android:textColor="#172B4D" android:background="@drawable/bg_chat_panel"/>
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnBackFile" android:layout_width="wrap_content" android:layout_height="match_parent" android:text="BACK" app:backgroundTint="#F4A6A6" app:cornerRadius="12dp"/>
+        </LinearLayout>
 
         <com.google.android.material.tabs.TabLayout
             android:id="@+id/tabLayout"
