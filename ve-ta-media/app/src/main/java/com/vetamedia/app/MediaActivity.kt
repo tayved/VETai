@@ -83,6 +83,8 @@ class MediaActivity : AppCompatActivity() {
     private lateinit var durationText: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAudioIndex: Int? = null
+    // Invalidates delayed fallback preparations whenever playback changes.
+    private var playbackGeneration: Long = 0L
     private val audioNavigationTask = Runnable {
         val target = pendingAudioIndex
         pendingAudioIndex = null
@@ -159,9 +161,10 @@ class MediaActivity : AppCompatActivity() {
             findViewById<Button>(id).apply {
                 // Override the Material/AppCompat theme tint explicitly. A null tint
                 // can fall back to the theme's orange pressed-state color on some devices.
-                backgroundTintList = null
                 background = resources.getDrawable(R.drawable.play_button_background, theme)
-                backgroundTintList = null
+                // Explicitly pin the pressed/selected tint to teal; null lets some
+                // Android themes re-apply their orange accent when pressed.
+                backgroundTintList = ColorStateList.valueOf(0xFF087F9D.toInt())
                 // Remove the framework's default orange ripple/foreground entirely.
                 foreground = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
                 isPressed = false
@@ -187,23 +190,12 @@ class MediaActivity : AppCompatActivity() {
             }
         }
         findViewById<Button>(R.id.btnStop).setOnClickListener {
-            // Stop means pause and rewind. ExoPlayer.stop() returns it to IDLE,
-            // so a later play() alone cannot resume without preparing again.
-            if (fallbackActive) {
-                fallbackPlayer?.let { mp ->
-                    if (mp.isPlaying) mp.pause()
-                    mp.seekTo(0)
-                }
-            } else {
-                player?.let { exo ->
-                    exo.pause()
-                    exo.seekTo(0)
-                }
-            }
+            // Stop every possible audio engine, not just whichever one the UI
+            // currently believes is active.
+            stopAllPlayback(clearMedia = false)
             position.progress = 0
             currentTime.text = "0:00"
             playButton.text = "▶"
-            stopEqualizer()
         }
         findViewById<Button>(R.id.btnPrevious).setOnClickListener { queueAudioNavigation(-1) }
         findViewById<Button>(R.id.btnNext).setOnClickListener { queueAudioNavigation(1) }
@@ -215,8 +207,7 @@ class MediaActivity : AppCompatActivity() {
             }
         }
         findViewById<Button>(R.id.btnVideoStop).setOnClickListener {
-            player?.pause()
-            player?.seekTo(0)
+            stopAllPlayback(clearMedia = false)
             findViewById<Button>(R.id.btnVideoPlayPause).text = "▶"
             videoPosition.progress = 0
             videoCurrentTime.text = "0:00"
@@ -393,6 +384,7 @@ class MediaActivity : AppCompatActivity() {
     }
 
     private fun startFallbackPlayer(uri: Uri, originalError: String) {
+        val requestGeneration = playbackGeneration
         fallbackPlayer?.release()
         fallbackActive = true
         Toast.makeText(this, "Alternatif ses çözümleyicisi deneniyor…", Toast.LENGTH_SHORT).show()
@@ -412,6 +404,12 @@ class MediaActivity : AppCompatActivity() {
                     if (frameOffset < 0L) throw IllegalArgumentException("Geçerli MP3 ses karesi bulunamadı")
                 }
                 runOnUiThread {
+                    // A slow MP3 preparation from a previous track must never
+                    // start after the user has selected another file or video.
+                    if (requestGeneration != playbackGeneration || currentAudioUri != uri) {
+                        preparedFile?.delete()
+                        return@runOnUiThread
+                    }
                     try {
                         val mp = MediaPlayer()
                         fallbackPlayer = mp
@@ -454,8 +452,10 @@ class MediaActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 preparedFile?.delete()
                 runOnUiThread {
-                    fallbackActive = false
-                    Toast.makeText(this, "MP3 açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    if (requestGeneration == playbackGeneration) {
+                        fallbackActive = false
+                        Toast.makeText(this, "MP3 açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         }.start()
@@ -568,6 +568,7 @@ class MediaActivity : AppCompatActivity() {
     }
 
     private fun selectTab(tab: Int) {
+        if (currentTab != tab) stopAllPlayback(clearMedia = true)
         currentTab = tab
         updateTabButtonAppearance(tab)
         imagePanel.visibility = if (tab == TAB_IMAGES) View.VISIBLE else View.GONE
@@ -726,9 +727,9 @@ class MediaActivity : AppCompatActivity() {
         bottom.addView(times)
         val actions = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER }
         fullscreenPlay = Button(this).apply {
-            backgroundTintList = null
             setBackgroundResource(R.drawable.play_button_background)
-            foreground = null
+            backgroundTintList = ColorStateList.valueOf(0xFF087F9D.toInt())
+            foreground = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             stateListAnimator = null
             elevation = 6f * dp
             translationZ = 2f * dp
@@ -864,11 +865,38 @@ class MediaActivity : AppCompatActivity() {
         imagePreview.imageMatrix = Matrix()
     }
 
+    private fun stopAllPlayback(clearMedia: Boolean) {
+        playbackGeneration++
+        handler.removeCallbacks(audioNavigationTask)
+        pendingAudioIndex = null
+
+        // Release the fallback engine first, then stop the shared ExoPlayer.
+        // This prevents a late MediaPlayer prepare callback from overlapping it.
+        fallbackPlayer?.setOnPreparedListener(null)
+        fallbackPlayer?.setOnCompletionListener(null)
+        fallbackPlayer?.setOnErrorListener(null)
+        try { fallbackPlayer?.stop() } catch (_: Exception) {}
+        fallbackPlayer?.release()
+        fallbackPlayer = null
+        fallbackActive = false
+
+        player?.let { exo ->
+            try {
+                exo.pause()
+                if (clearMedia) {
+                    exo.stop()
+                    exo.clearMediaItems()
+                } else {
+                    exo.seekTo(0L)
+                }
+            } catch (_: Exception) {}
+        }
+        stopEqualizer()
+    }
+
     private fun startMedia(item: MediaFile, audio: Boolean) {
         try {
-            fallbackPlayer?.release()
-            fallbackPlayer = null
-            fallbackActive = false
+            stopAllPlayback(clearMedia = true)
             if (audio) {
                 currentAudioUri = item.uri
                 selectedAudioDurationMs = item.duration
@@ -902,7 +930,7 @@ class MediaActivity : AppCompatActivity() {
     // must finish the current asynchronous prepare/stop transition before another
     // media item is installed; restarting it on every tap can freeze or crash.
     private fun queueAudioNavigation(direction: Int) {
-        if (audios.isEmpty()) return
+        if (currentTab != TAB_AUDIO || audios.isEmpty()) return
         val base = pendingAudioIndex ?: currentAudio
         val start = if (base in audios.indices) base else 0
         val target = (start + direction).coerceIn(0, audios.lastIndex)
