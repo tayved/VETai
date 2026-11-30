@@ -1114,7 +1114,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
         val copy = TextView(this).apply {
-            text = "⧉"; textSize = 18f; gravity = Gravity.CENTER
+            this.text = "⧉"; textSize = 18f; gravity = Gravity.CENTER
             setTextColor(Color.rgb(74, 105, 150)); setPadding(dp(8), dp(2), dp(8), dp(2))
             contentDescription = "Bu mesajı kopyala"
             setOnClickListener {
@@ -1132,7 +1132,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setTextIsSelectable(true)
         }
         card.addView(message)
-        card.maxWidth = (resources.displayMetrics.widthPixels * 0.84f).toInt()
+        message.maxWidth = (resources.displayMetrics.widthPixels * 0.84f).toInt()
         addBubbleView(card, isUser)
         binding.scrollView.post { binding.scrollView.fullScroll(View.FOCUS_DOWN) }
     }
