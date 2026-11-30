@@ -857,7 +857,7 @@ class MediaActivity : AppCompatActivity() {
                 pendingMediaEdit = uri to values
                 startIntentSenderForResult(request.intentSender, 72, null, 0, 0, 0)
             } else {
-                contentResolver.update(uri, values, null, null)
+                applyMediaChanges(uri, values)
                 loadMedia()
                 Toast.makeText(this, "Dosya bilgileri güncellendi.", Toast.LENGTH_SHORT).show()
             }
@@ -866,6 +866,15 @@ class MediaActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyMediaChanges(uri: Uri, values: ContentValues) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val pending = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 1) }
+            contentResolver.update(uri, pending, null, null)
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+        }
+        val changed = contentResolver.update(uri, values, null, null)
+        if (changed <= 0) throw IllegalStateException("Dosya bilgileri güncellenemedi")
+    }
     private fun confirmDelete(item: MediaFile) {
         AlertDialog.Builder(this)
             .setTitle("Dosya telefondan silinsin mi?")
@@ -904,7 +913,7 @@ class MediaActivity : AppCompatActivity() {
             pendingMediaEdit = null
             if (resultCode == RESULT_OK && pending != null) {
                 try {
-                    contentResolver.update(pending.first, pending.second, null, null)
+                    applyMediaChanges(pending.first, pending.second)
                     loadMedia()
                     Toast.makeText(this, "Dosya adı ve bilgileri kaydedildi.", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
