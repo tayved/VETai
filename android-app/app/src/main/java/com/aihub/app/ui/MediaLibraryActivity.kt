@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.view.View
 import android.widget.*
@@ -31,6 +33,21 @@ class MediaLibraryActivity : AppCompatActivity() {
     private lateinit var playButton: Button
     private lateinit var titleView: TextView
     private lateinit var volume: SeekBar
+    private lateinit var position: SeekBar
+    private lateinit var currentTimeView: TextView
+    private lateinit var durationView: TextView
+    private val progressHandler = Handler(Looper.getMainLooper())
+    private val progressUpdater = object : Runnable {
+        override fun run() {
+            val p = player
+            if (p != null && p.duration > 0 && !position.isPressed) {
+                position.progress = ((p.currentPosition.toFloat() / p.duration) * 1000f).toInt().coerceIn(0, 1000)
+                currentTimeView.text = formatTime(p.currentPosition)
+                durationView.text = formatTime(p.duration)
+            }
+            progressHandler.postDelayed(this, 500)
+        }
+    }
     private var showingAudio = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,8 +62,20 @@ class MediaLibraryActivity : AppCompatActivity() {
         playButton = findViewById(R.id.btnPlayPause)
         titleView = findViewById(R.id.tvNowPlaying)
         volume = findViewById(R.id.seekVolume)
+        position = findViewById(R.id.seekPosition)
+        currentTimeView = findViewById(R.id.tvCurrentTime)
+        durationView = findViewById(R.id.tvDuration)
+        position.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, value: Int, fromUser: Boolean) {
+                val p = player
+                if (fromUser && p != null && p.duration > 0) p.seekTo((p.duration * value / 1000L))
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        progressHandler.post(progressUpdater)
         findViewById<Button>(R.id.btnBackMedia).setOnClickListener { finish() }
-        findViewById<Button>(R.id.btnStopMedia).setOnClickListener { player?.stop(); playButton.text="▶ PLAY"; titleView.text="Bir dosya seçin" }
+        findViewById<Button>(R.id.btnStopMedia).setOnClickListener { player?.stop(); position.progress=0; currentTimeView.text="0:00"; playButton.text="▶ ÇAL"; titleView.text="Bir dosya seçin" }
         findViewById<Button>(R.id.btnAudioTab).setOnClickListener {
             showingAudio = true; audioPanel.visibility = View.VISIBLE
             playerView.visibility = View.GONE; showItems()
@@ -163,6 +192,7 @@ class MediaLibraryActivity : AppCompatActivity() {
     }
     private fun formatTime(ms:Long):String { val t=ms/1000; return String.format("%d:%02d",t/60,t%60) }
     override fun onDestroy() {
+        progressHandler.removeCallbacks(progressUpdater)
         playerView.player=null; player?.release(); player=null
         super.onDestroy()
     }
