@@ -6,10 +6,8 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
-import android.media.MediaMetadataRetriever
 import android.media.audiofx.Equalizer
 import android.content.res.Configuration
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +22,7 @@ import java.io.RandomAccessFile
 import android.graphics.Matrix
 import android.provider.OpenableColumns
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem as ExoMediaItem
@@ -61,7 +60,6 @@ class MediaActivity : AppCompatActivity() {
     private lateinit var videoPosition: SeekBar
     private lateinit var videoCurrentTime: TextView
     private lateinit var videoDurationText: TextView
-    private lateinit var albumArt: ImageView
     private lateinit var list: LinearLayout
     private lateinit var imagePanel: View
     private lateinit var audioPanel: View
@@ -76,6 +74,7 @@ class MediaActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val bars by lazy { (1..10).map { findViewById<View>(resources.getIdentifier("bar$it", "id", packageName)) } }
     private val animators = mutableListOf<ValueAnimator>()
+    private lateinit var fullscreenBackCallback: OnBackPressedCallback
 
     private val progressTask = object : Runnable {
         override fun run() {
@@ -108,6 +107,9 @@ class MediaActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_media)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() { toggleVideoFullscreen() }
+        }.also { fullscreenBackCallback = it })
         list = findViewById(R.id.mediaList)
         imagePanel = findViewById(R.id.imagePanel)
         audioPanel = findViewById(R.id.audioPanel)
@@ -122,7 +124,6 @@ class MediaActivity : AppCompatActivity() {
         videoPosition = findViewById(R.id.seekVideoPosition)
         videoCurrentTime = findViewById(R.id.tvVideoCurrentTime)
         videoDurationText = findViewById(R.id.tvVideoDuration)
-        albumArt = findViewById(R.id.albumArt)
         position.max = 1000
         videoView.useController = false
         videoView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -614,6 +615,7 @@ class MediaActivity : AppCompatActivity() {
 
     private fun toggleVideoFullscreen() {
         videoFullscreen = !videoFullscreen
+        fullscreenBackCallback.isEnabled = videoFullscreen
         val chrome = if (videoFullscreen) View.GONE else View.VISIBLE
         findViewById<View>(R.id.tabImages).visibility = chrome
         findViewById<View>(R.id.tabAudio).visibility = chrome
@@ -658,16 +660,6 @@ class MediaActivity : AppCompatActivity() {
         attachEqualizer()
     }
 
-    private fun loadArtwork(uri: Uri) {
-        try {
-            val retriever = MediaMetadataRetriever()
-            retriever.setDataSource(this, uri)
-            val bytes = retriever.embeddedPicture
-            if (bytes != null) albumArt.setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
-            else albumArt.setImageResource(R.drawable.ic_launcher_foreground)
-            retriever.release()
-        } catch (_: Exception) { albumArt.setImageResource(R.drawable.ic_launcher_foreground) }
-    }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -715,7 +707,6 @@ class MediaActivity : AppCompatActivity() {
             fallbackPlayer = null
             fallbackActive = false
             if (audio) {
-                loadArtwork(item.uri)
                 currentAudioUri = item.uri
                 selectedAudioDurationMs = item.duration
             } else currentAudioUri = null
