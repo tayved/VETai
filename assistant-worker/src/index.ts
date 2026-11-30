@@ -56,6 +56,24 @@ function available(env: Env, p: Provider): boolean {
   return Boolean(env[KEY_NAMES[p]]);
 }
 
+async function verifyProviderKey(env: Env, provider: Provider): Promise<boolean> {
+  const raw = env[KEY_NAMES[provider]];
+  const key = typeof raw === "string" ? raw.trim() : "";
+  if (!key || /^(your[_ -]?|paste[_ -]?|change[_ -]?me|xxx|test[_ -]?key)/i.test(key)) return false;
+  const endpoints: Record<Provider, { url: string; headers: Record<string,string> }> = {
+    gemini: { url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", headers: { "x-goog-api-key": key } },
+    openai: { url: "https://api.openai.com/v1/models", headers: { Authorization: "Bearer " + key } },
+    claude: { url: "https://openrouter.ai/api/v1/models", headers: { Authorization: "Bearer " + key } },
+    deepseek: { url: "https://api.deepseek.com/models", headers: { Authorization: "Bearer " + key } },
+    mistral: { url: "https://api.mistral.ai/v1/models", headers: { Authorization: "Bearer " + key } },
+    grok: { url: "https://api.x.ai/v1/models", headers: { Authorization: "Bearer " + key } },
+  };
+  try {
+    const response = await fetch(endpoints[provider].url, { headers: endpoints[provider].headers, signal: AbortSignal.timeout(6000) });
+    return response.ok;
+  } catch { return false; }
+}
+
 function fallbackOrder(preferred: Provider): Provider[] {
   const all: Provider[] = ["gemini", "openai", "claude", "deepseek", "mistral", "grok"];
   return [preferred, ...all.filter((p) => p !== preferred)];
@@ -933,8 +951,9 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     if (url.pathname === "/health" && request.method === "GET") {
-      const configured = (Object.keys(KEY_NAMES) as Provider[]).filter((p) => available(env, p));
-      return Response.json({ success: true, service: "vt-ai-assistant-api", configuredProviders: configured, mediaEngineConfigured: Boolean(env.MEDIA_ENGINE_URL && env.MEDIA_ENGINE_TOKEN) }, { headers: cors });
+      const checks = await Promise.all((Object.keys(KEY_NAMES) as Provider[]).map(async (p) => ({ provider: p, ok: available(env, p) && await verifyProviderKey(env, p) })));
+      const configured = checks.filter(x => x.ok).map(x => x.provider === "claude" ? "openrouter" : x.provider);
+      return Response.json({ success: true, service: "vt-ai-assistant-api", configuredProviders: configured, providerChecks: checks, mediaEngineConfigured: Boolean(env.MEDIA_ENGINE_URL && env.MEDIA_ENGINE_TOKEN) }, { headers: cors });
     }
     if (url.pathname === "/" && request.method === "GET") {
       return Response.json({ success: true, name: "VT AI Multi-Provider API", endpoint: "POST /chat", routing: "automatic" }, { headers: cors });
