@@ -164,7 +164,7 @@ class MediaLibraryActivity : AppCompatActivity() {
         items.forEachIndexed { index,item ->
             list.addView(TextView(this).apply {
                 text=(if(showingAudio) "🎵  " else "🎬  ")+item.name+(if(item.duration>0) "   •   ${formatTime(item.duration)}" else "")
-                textSize=15f; setPadding(16,18,16,18); setBackgroundResource(android.R.drawable.list_selector_background)
+                textSize=14f; setTextColor(0xFFEAF5FF.toInt()); setPadding(16,18,16,18); setBackgroundColor(0xFF14263B.toInt()); setBackgroundResource(android.R.drawable.list_selector_background)
                 setOnClickListener { if(showingAudio) playAudio(index) else playVideo(item) }
             })
             list.addView(View(this).apply { setBackgroundColor(0xFFE1E5EC.toInt()) },LinearLayout.LayoutParams(-1,1))
