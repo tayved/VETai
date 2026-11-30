@@ -25,15 +25,15 @@
                 android:background="#081522">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center"
                     android:orientation="horizontal" android:padding="18dp">
-                    <View android:layout_width="8dp" android:layout_height="30dp" android:background="#16B8D4" android:layout_margin="3dp"/>
-                    <View android:layout_width="8dp" android:layout_height="58dp" android:background="#16B8D4" android:layout_margin="3dp"/>
-                    <View android:layout_width="8dp" android:layout_height="82dp" android:background="#37D6C0" android:layout_margin="3dp"/>
-                    <View android:layout_width="8dp" android:layout_height="48dp" android:background="#37D6C0" android:layout_margin="3dp"/>
-                    <View android:layout_width="8dp" android:layout_height="100dp" android:background="#72E6A5" android:layout_margin="3dp"/>
-                    <View android:layout_width="8dp" android:layout_height="64dp" android:background="#37D6C0" android:layout_margin="3dp"/>
-                    <View android:layout_width="8dp" android:layout_height="38dp" android:background="#16B8D4" android:layout_margin="3dp"/>
-                    <View android:layout_width="8dp" android:layout_height="70dp" android:background="#16B8D4" android:layout_margin="3dp"/>
-                    <View android:layout_width="8dp" android:layout_height="24dp" android:background="#16B8D4" android:layout_margin="3dp"/>
+                    <View android:id="@+id/equalizerBar1" android:layout_width="8dp" android:layout_height="30dp" android:background="#16B8D4" android:layout_margin="3dp"/>
+                    <View android:id="@+id/equalizerBar2" android:layout_width="8dp" android:layout_height="58dp" android:background="#16B8D4" android:layout_margin="3dp"/>
+                    <View android:id="@+id/equalizerBar3" android:layout_width="8dp" android:layout_height="82dp" android:background="#37D6C0" android:layout_margin="3dp"/>
+                    <View android:id="@+id/equalizerBar4" android:layout_width="8dp" android:layout_height="48dp" android:background="#37D6C0" android:layout_margin="3dp"/>
+                    <View android:id="@+id/equalizerBar5" android:layout_width="8dp" android:layout_height="100dp" android:background="#72E6A5" android:layout_margin="3dp"/>
+                    <View android:id="@+id/equalizerBar6" android:layout_width="8dp" android:layout_height="64dp" android:background="#37D6C0" android:layout_margin="3dp"/>
+                    <View android:id="@+id/equalizerBar7" android:layout_width="8dp" android:layout_height="38dp" android:background="#16B8D4" android:layout_margin="3dp"/>
+                    <View android:id="@+id/equalizerBar8" android:layout_width="8dp" android:layout_height="70dp" android:background="#16B8D4" android:layout_margin="3dp"/>
+                    <View android:id="@+id/equalizerBar9" android:layout_width="8dp" android:layout_height="24dp" android:background="#16B8D4" android:layout_margin="3dp"/>
                 </LinearLayout>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom"
                     android:text="VETA  •  DIGITAL AUDIO" android:textColor="#6ADFF2" android:textSize="9sp" android:gravity="center" android:padding="5dp"/>
@@ -48,8 +48,12 @@
             </LinearLayout>
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="SES SEVİYESİ"
                 android:textColor="#9DB7D4" android:textSize="10sp" android:paddingTop="8dp"/>
-            <SeekBar android:id="@+id/seekVolume" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:max="100" android:progress="100" android:progressTint="#32C8E3" android:thumbTint="#72E6F5"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                <Button android:id="@+id/btnVolumeControl" android:layout_width="wrap_content" android:layout_height="42dp"
+                    android:text="🔊 SES" android:textColor="#FFFFFF" android:backgroundTint="#14536A"/>
+                <SeekBar android:id="@+id/seekVolume" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:max="100" android:progress="100" android:progressTint="#32C8E3" android:thumbTint="#72E6F5"/>
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ÇALMA LİSTESİ"
