@@ -361,7 +361,8 @@ class MediaActivity : AppCompatActivity() {
                 val b3 = raf.read()
                 if (b3 < 0) break
                 val header = (b0 shl 24) or (b1 shl 16) or (b2 shl 8) or b3
-                val frameLength = mp3FrameLength(header) ?: run { offset++; continue }
+                val frameLength = mp3FrameLength(header)
+                if (frameLength == null) { offset++; continue }
                 val next = offset + frameLength
                 if (next + 4L <= raf.length()) {
                     raf.seek(next)
