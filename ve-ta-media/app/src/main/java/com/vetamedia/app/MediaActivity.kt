@@ -190,7 +190,7 @@ class MediaActivity : AppCompatActivity() {
 
         // Apply one raised, non-orange style to every audio/video playback control.
         val playbackControlIds = intArrayOf(
-            R.id.btnPlayPause, R.id.btnPrevious, R.id.btnStop, R.id.btnNext, R.id.btnMute,
+            R.id.btnPlayPause, R.id.btnPrevious, R.id.btnStop, R.id.btnNext, R.id.btnMute, R.id.btnImagePrevious, R.id.btnImageNext,
             R.id.btnVideoPrevious, R.id.btnVideoPlayPause, R.id.btnVideoStop, R.id.btnVideoNext,
             R.id.btnVideoMute, R.id.btnVideoFullscreen
         )
@@ -669,7 +669,11 @@ class MediaActivity : AppCompatActivity() {
             val pathCol = c.getColumnIndex(pathColumn)
             while (c.moveToNext()) {
                 val id = c.getLong(idCol)
-                val folder = if (pathCol >= 0 && !c.isNull(pathCol)) c.getString(pathCol).orEmpty() else ""
+                val rawPath = if (pathCol >= 0 && !c.isNull(pathCol)) c.getString(pathCol).orEmpty() else ""
+                val folder = if (Build.VERSION.SDK_INT < 29 && rawPath.contains("/")) {
+                    val parent = rawPath.substringBeforeLast("/")
+                    parent.substringAfter("/storage/emulated/0/", parent)
+                } else rawPath
                 target.add(MediaFile(Uri.withAppendedPath(uri, id.toString()), c.getString(nameCol) ?: "Medya dosyası",
                     if (durCol >= 0 && !c.isNull(durCol)) c.getLong(durCol) else 0L, folder))
             }
