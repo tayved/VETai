@@ -305,6 +305,16 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val outputFiles = result.optJSONArray("files")
                 lastAnswer = answer
                 val provider = when { webQuery != null -> "İNTERNET ARAMASI"; imageRequest != null -> "GÖRSEL ÜRETİMİ"; else -> result.optString("provider", "otomatik") }
+                val usage = result.optJSONObject("usage")
+                if (usage != null && usage.optBoolean("measured", false)) {
+                    ApiConfigStore.addUsage(
+                        this@ChatActivity,
+                        provider,
+                        usage.optLong("promptTokens", 0L),
+                        usage.optLong("completionTokens", 0L),
+                        usage.optLong("totalTokens", 0L)
+                    )
+                }
                 val model = result.optString("model", "")
                 val reason = result.optString("routingReason", "")
                 conversation.add("user" to userMessage); conversation.add("assistant" to answer)
