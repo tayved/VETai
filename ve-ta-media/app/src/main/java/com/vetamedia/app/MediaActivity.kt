@@ -3,6 +3,9 @@ package com.vetamedia.app
 import android.Manifest
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
@@ -101,6 +104,21 @@ class MediaActivity : AppCompatActivity() {
     private val animators = mutableListOf<ValueAnimator>()
     private lateinit var fullscreenBackCallback: OnBackPressedCallback
     private var normalRootPadding = 0
+    private val mediaCommandReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                MediaNotificationService.COMMAND_PREVIOUS -> queueAudioNavigation(-1)
+                MediaNotificationService.COMMAND_PLAY_PAUSE -> togglePlayback()
+                MediaNotificationService.COMMAND_NEXT -> queueAudioNavigation(1)
+                MediaNotificationService.COMMAND_STOP -> {
+                    stopAllPlayback(clearMedia = false)
+                    position.progress = 0
+                    currentTime.text = "0:00"
+                    updatePlaybackButtons()
+                }
+            }
+        }
+    }
 
     private val progressTask = object : Runnable {
         override fun run() {
@@ -134,6 +152,13 @@ class MediaActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_media)
+        ContextCompat.registerReceiver(this, mediaCommandReceiver,
+            IntentFilter().apply {
+                addAction(MediaNotificationService.COMMAND_PREVIOUS)
+                addAction(MediaNotificationService.COMMAND_PLAY_PAUSE)
+                addAction(MediaNotificationService.COMMAND_NEXT)
+                addAction(MediaNotificationService.COMMAND_STOP)
+            }, ContextCompat.RECEIVER_NOT_EXPORTED)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() { toggleVideoFullscreen() }
         }.also { fullscreenBackCallback = it })
@@ -183,6 +208,9 @@ class MediaActivity : AppCompatActivity() {
                 textSize = if (id == R.id.btnPlayPause || id == R.id.btnVideoPlayPause) 30f else 24f
                 setTextColor(android.graphics.Color.WHITE)
                 isAllCaps = false
+                gravity = android.view.Gravity.CENTER
+                includeFontPadding = false
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
             }
         }
 
@@ -514,6 +542,26 @@ class MediaActivity : AppCompatActivity() {
             else (72 * bitrate / sampleRate) + padding
     }
 
+
+    private fun startMediaNotification() {
+        val intent = Intent(this, MediaNotificationService::class.java)
+            .setAction(MediaNotificationService.ACTION_START)
+        ContextCompat.startForegroundService(this, intent)
+    }
+
+    private fun updateMediaNotification(playing: Boolean) {
+        val intent = Intent(this, MediaNotificationService::class.java)
+            .setAction(MediaNotificationService.ACTION_UPDATE)
+            .putExtra(MediaNotificationService.EXTRA_PLAYING, playing)
+        try { startService(intent) } catch (_: Exception) {}
+    }
+
+    private fun stopMediaNotification() {
+        val intent = Intent(this, MediaNotificationService::class.java)
+            .setAction(MediaNotificationService.ACTION_DISMISS)
+        try { startService(intent) } catch (_: Exception) {}
+    }
+
     private fun updateAudioButtons() = updatePlaybackButtons()
 
     private fun updatePlaybackButtons() {
@@ -524,6 +572,7 @@ class MediaActivity : AppCompatActivity() {
         playButton.isEnabled = true
         if (::videoView.isInitialized) findViewById<Button>(R.id.btnVideoPlayPause).isEnabled = true
         if (::fullscreenPlay.isInitialized) fullscreenPlay.text = if (playing) "⏸" else "▶"
+        if (currentTab == TAB_AUDIO) updateMediaNotification(playing)
     }
 
     private fun togglePlayback() {
@@ -922,6 +971,7 @@ class MediaActivity : AppCompatActivity() {
     }
 
     private fun stopAllPlayback(clearMedia: Boolean) {
+        stopMediaNotification()
         playbackGeneration++
         handler.removeCallbacks(audioNavigationTask)
         handler.removeCallbacks(videoNavigationTask)
@@ -957,6 +1007,7 @@ class MediaActivity : AppCompatActivity() {
             stopAllPlayback(clearMedia = true)
             if (audio) {
                 currentAudioUri = item.uri
+                startMediaNotification()
                 selectedAudioDurationMs = item.duration
             } else currentAudioUri = null
             val exo = ensurePlayer()
@@ -1069,6 +1120,8 @@ class MediaActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(mediaCommandReceiver) } catch (_: Exception) {}
+        stopMediaNotification()
         handler.removeCallbacks(progressTask)
         handler.removeCallbacks(audioNavigationTask)
         pendingAudioIndex = null
