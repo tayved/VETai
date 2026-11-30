@@ -2,7 +2,9 @@ package com.vetamedia.app
 
 import android.Manifest
 import android.animation.ValueAnimator
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,10 +15,13 @@ import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.*
 import android.graphics.Matrix
+import android.provider.OpenableColumns
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -32,7 +37,10 @@ class MediaActivity : AppCompatActivity() {
     private val audios = mutableListOf<MediaFile>()
     private val videos = mutableListOf<MediaFile>()
     private var player: ExoPlayer? = null
+    private var fallbackPlayer: MediaPlayer? = null
+    private var fallbackActive = false
     private var currentAudio = -1
+    private var currentAudioUri: Uri? = null
     private var currentTab = TAB_IMAGES
     private var muted = false
     private var lastVolume = 1f
@@ -54,13 +62,16 @@ class MediaActivity : AppCompatActivity() {
 
     private val progressTask = object : Runnable {
         override fun run() {
-            val p = player
-            if (p != null && p.duration > 0 && currentTab == TAB_AUDIO && !position.isPressed) {
-                position.progress = ((p.currentPosition.toFloat() / p.duration) * 1000f).toInt().coerceIn(0, 1000)
-                currentTime.text = formatTime(p.currentPosition)
-                durationText.text = formatTime(p.duration)
+            if (currentTab == TAB_AUDIO) {
+                val duration = if (fallbackActive) fallbackPlayer?.duration?.toLong() ?: 0L else player?.duration ?: 0L
+                val current = if (fallbackActive) fallbackPlayer?.currentPosition?.toLong() ?: 0L else player?.currentPosition ?: 0L
+                if (duration > 0L) {
+                    if (!position.isPressed) position.progress = ((current * 1000L) / duration).toInt().coerceIn(0, 1000)
+                    currentTime.text = formatTime(current)
+                    durationText.text = formatTime(duration)
+                }
             }
-            handler.postDelayed(this, 500)
+            handler.postDelayed(this, 250)
         }
     }
 
@@ -78,6 +89,7 @@ class MediaActivity : AppCompatActivity() {
         volume = findViewById(R.id.seekVolume)
         currentTime = findViewById(R.id.tvCurrentTime)
         durationText = findViewById(R.id.tvDuration)
+        position.max = 1000
         videoView.useController = true
         videoView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
 
@@ -85,34 +97,46 @@ class MediaActivity : AppCompatActivity() {
         findViewById<Button>(R.id.tabAudio).setOnClickListener { selectTab(TAB_AUDIO) }
         findViewById<Button>(R.id.tabVideo).setOnClickListener { selectTab(TAB_VIDEO) }
         playButton.setOnClickListener {
-            player?.let { p -> if (p.isPlaying) p.pause() else p.play() }
+            if (fallbackActive) {
+                fallbackPlayer?.let { mp -> if (mp.isPlaying) mp.pause() else mp.start() }
+                updateAudioButtons()
+            } else {
+                player?.let { p -> if (p.isPlaying) p.pause() else p.play() }
+            }
         }
         findViewById<Button>(R.id.btnStop).setOnClickListener {
-            player?.stop()
+            if (fallbackActive) {
+                fallbackPlayer?.pause()
+                fallbackPlayer?.seekTo(0)
+            } else player?.stop()
             position.progress = 0
             currentTime.text = "0:00"
             playButton.text = "▶ ÇAL"
             stopEqualizer()
         }
         findViewById<Button>(R.id.btnPrevious).setOnClickListener { if (currentAudio > 0) playAudio(currentAudio - 1) }
-        findViewById<Button>(R.id.btnNext).setOnClickListener { if (currentAudio < audios.lastIndex) playAudio(currentAudio + 1) }
+        findViewById<Button>(R.id.btnNext).setOnClickListener { if (currentAudio in 0 until audios.lastIndex) playAudio(currentAudio + 1) }
         findViewById<Button>(R.id.btnMute).setOnClickListener { toggleMute() }
 
         volume.progress = 100
         volume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, value: Int, fromUser: Boolean) {
-                if (!muted) player?.volume = value.coerceIn(0, 100) / 100f
+                if (!muted) setPlaybackVolume(value.coerceIn(0, 100) / 100f)
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
         position.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar?, value: Int, fromUser: Boolean) {
-                val p = player
-                if (fromUser && p != null && p.duration > 0) p.seekTo(p.duration * value / 1000L)
-            }
+            override fun onProgressChanged(s: SeekBar?, value: Int, fromUser: Boolean) {}
             override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {
+                val duration = if (fallbackActive) fallbackPlayer?.duration?.toLong() ?: 0L else player?.duration ?: 0L
+                if (duration > 0L) {
+                    val target = duration * position.progress / 1000L
+                    if (fallbackActive) fallbackPlayer?.seekTo(target.toInt()) else player?.seekTo(target)
+                    currentTime.text = formatTime(target)
+                }
+            }
         })
         findViewById<Button>(R.id.btnZoomIn).setOnClickListener { changeZoom(1.25f) }
         findViewById<Button>(R.id.btnZoomOut).setOnClickListener { changeZoom(0.8f) }
@@ -120,18 +144,73 @@ class MediaActivity : AppCompatActivity() {
         handler.post(progressTask)
         if (hasMediaPermission()) loadMedia() else requestMediaPermission()
         selectTab(TAB_IMAGES)
+        handleIncomingIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(incoming: Intent?) {
+        if (incoming?.action != Intent.ACTION_VIEW) return
+        val uri = incoming.data ?: return
+        val mime = incoming.type ?: contentResolver.getType(uri).orEmpty()
+        val name = queryDisplayName(uri)
+        val lower = name.lowercase()
+        when {
+            mime.startsWith("image/") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
+                lower.endsWith(".png") || lower.endsWith(".webp") || lower.endsWith(".gif") ||
+                lower.endsWith(".bmp") || lower.endsWith(".heic") -> {
+                selectTab(TAB_IMAGES)
+                showImage(MediaFile(uri, name))
+            }
+            mime.startsWith("audio/") || lower.endsWith(".mp3") || lower.endsWith(".m4a") ||
+                lower.endsWith(".aac") || lower.endsWith(".wav") || lower.endsWith(".ogg") ||
+                lower.endsWith(".flac") || lower.endsWith(".opus") || lower.endsWith(".wma") -> {
+                selectTab(TAB_AUDIO)
+                val found = audios.indexOfFirst { it.uri == uri }
+                if (found >= 0) playAudio(found) else {
+                    audios.add(0, MediaFile(uri, name))
+                    currentAudio = 0
+                    startMedia(audios[0], true)
+                    showItems()
+                }
+            }
+            mime.startsWith("video/") || lower.endsWith(".mp4") || lower.endsWith(".mkv") ||
+                lower.endsWith(".webm") || lower.endsWith(".3gp") || lower.endsWith(".mov") ||
+                lower.endsWith(".avi") -> {
+                selectTab(TAB_VIDEO)
+                startMedia(MediaFile(uri, name), false)
+            }
+            else -> Toast.makeText(this, "Bu dosya türü desteklenmiyor.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "Medya dosyası"
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) name = c.getString(0) ?: name
+            }
+        } catch (_: Exception) {}
+        return name
+    }
+
+    private fun setPlaybackVolume(value: Float) {
+        if (fallbackActive) fallbackPlayer?.setVolume(value, value) else player?.volume = value
     }
 
     private fun toggleMute() {
-        val p = player
         if (!muted) {
-            lastVolume = (p?.volume ?: volume.progress / 100f).coerceAtLeast(0.05f)
-            p?.volume = 0f
+            lastVolume = (volume.progress / 100f).coerceAtLeast(0.05f)
+            setPlaybackVolume(0f)
             muted = true
             findViewById<Button>(R.id.btnMute).text = "🔇 SESSİZ"
         } else {
             val restored = if (volume.progress == 0) lastVolume else volume.progress / 100f
-            p?.volume = restored
+            setPlaybackVolume(restored)
             if (volume.progress == 0) volume.progress = (restored * 100).toInt()
             muted = false
             findViewById<Button>(R.id.btnMute).text = "🔊 SES"
@@ -149,21 +228,74 @@ class MediaActivity : AppCompatActivity() {
                 exo.volume = volume.progress / 100f
                 exo.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        if (currentTab == TAB_AUDIO) playButton.text = if (isPlaying) "⏸ DURAKLAT" else "▶ ÇAL"
-                        if (currentTab == TAB_AUDIO) {
+                        if (currentTab == TAB_AUDIO && !fallbackActive) playButton.text = if (isPlaying) "⏸ DURAKLAT" else "▶ ÇAL"
+                        if (currentTab == TAB_AUDIO && !fallbackActive) {
                             if (isPlaying) startEqualizer() else stopEqualizer()
                         }
                     }
+                    override fun onPlaybackStateChanged(state: Int) {
+                        if (currentTab == TAB_AUDIO && !fallbackActive && state == Player.STATE_READY) {
+                            val d = exo.duration
+                            if (d > 0L) durationText.text = formatTime(d)
+                        }
+                        if (state == Player.STATE_ENDED && currentTab == TAB_AUDIO) {
+                            position.progress = 1000
+                            stopEqualizer()
+                        }
+                    }
                     override fun onPlayerError(error: PlaybackException) {
-                        Toast.makeText(this@MediaActivity,
-                            "Bu dosya oynatılamadı: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
-                        playButton.text = "▶ ÇAL"
-                        stopEqualizer()
+                        val failedUri = currentAudioUri
+                        if (currentTab == TAB_AUDIO && failedUri != null && !fallbackActive) {
+                            startFallbackPlayer(failedUri, error.errorCodeName)
+                        } else {
+                            Toast.makeText(this@MediaActivity,
+                                "Bu dosya oynatılamadı: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                        }
                     }
                 })
                 player = exo
                 videoView.player = exo
             }
+    }
+
+    private fun startFallbackPlayer(uri: Uri, originalError: String) {
+        try {
+            fallbackPlayer?.release()
+            fallbackActive = true
+            val mp = MediaPlayer()
+            fallbackPlayer = mp
+            mp.setOnPreparedListener {
+                it.setVolume(if (muted) 0f else volume.progress / 100f, if (muted) 0f else volume.progress / 100f)
+                durationText.text = formatTime(it.duration.toLong())
+                position.progress = 0
+                it.start()
+                updateAudioButtons()
+                startEqualizer()
+                Toast.makeText(this, "Alternatif oynatıcı kullanılıyor.", Toast.LENGTH_SHORT).show()
+            }
+            mp.setOnCompletionListener {
+                playButton.text = "▶ ÇAL"
+                position.progress = 1000
+                stopEqualizer()
+            }
+            mp.setOnErrorListener { _, what, extra ->
+                fallbackActive = false
+                stopEqualizer()
+                Toast.makeText(this, "MP3 açılamadı (Exo: $originalError, sistem: $what/$extra). Dosya kodlaması desteklenmiyor olabilir.", Toast.LENGTH_LONG).show()
+                true
+            }
+            mp.setDataSource(this, uri)
+            mp.prepareAsync()
+        } catch (e: Exception) {
+            fallbackActive = false
+            Toast.makeText(this, "MP3 açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun updateAudioButtons() {
+        val playing = if (fallbackActive) fallbackPlayer?.isPlaying == true else player?.isPlaying == true
+        playButton.text = if (playing) "⏸ DURAKLAT" else "▶ ÇAL"
+        if (playing) startEqualizer() else stopEqualizer()
     }
 
     private fun hasMediaPermission(): Boolean {
@@ -284,20 +416,31 @@ class MediaActivity : AppCompatActivity() {
 
     private fun startMedia(item: MediaFile, audio: Boolean) {
         try {
+            fallbackPlayer?.release()
+            fallbackPlayer = null
+            fallbackActive = false
+            if (audio) currentAudioUri = item.uri else currentAudioUri = null
             val exo = ensurePlayer()
             exo.stop()
             exo.clearMediaItems()
-            exo.setMediaItem(ExoMediaItem.fromUri(item.uri))
+            val lowerName = item.name.lowercase()
+            val mediaItem = if (audio && (lowerName.endsWith(".mp3") || contentResolver.getType(item.uri) == "audio/mpeg")) {
+                ExoMediaItem.Builder().setUri(item.uri).setMimeType(MimeTypes.AUDIO_MPEG)
+                    .setMediaMetadata(MediaMetadata.Builder().setTitle(item.name).build()).build()
+            } else ExoMediaItem.Builder().setUri(item.uri)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(item.name).build()).build()
+            exo.setMediaItem(mediaItem)
             exo.prepare()
             exo.play()
             if (audio) {
                 titleView.text = item.name
                 position.progress = 0
                 currentTime.text = "0:00"
-                durationText.text = formatTime(item.duration)
+                durationText.text = if (item.duration > 0) formatTime(item.duration) else "0:00"
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "Medya açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+            if (audio) startFallbackPlayer(item.uri, "başlatma hatası")
+            else Toast.makeText(this, "Medya açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -335,7 +478,7 @@ class MediaActivity : AppCompatActivity() {
     }
 
     private fun formatTime(ms: Long): String {
-        val sec = ms / 1000
+        val sec = (ms.coerceAtLeast(0L)) / 1000
         return String.format("%d:%02d", sec / 60, sec % 60)
     }
 
@@ -345,6 +488,8 @@ class MediaActivity : AppCompatActivity() {
         videoView.player = null
         player?.release()
         player = null
+        fallbackPlayer?.release()
+        fallbackPlayer = null
         super.onDestroy()
     }
 
