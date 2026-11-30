@@ -85,6 +85,9 @@ class FileActivity : AppCompatActivity() {
         binding = ActivityFileBinding.inflate(layoutInflater)
         setContentView(binding.root)
         title = "Dosya Oluştur ve Düzenle"
+        findViewById<View>(com.aihub.app.R.id.btnOpenExcelEditor).setOnClickListener { startActivity(Intent(this, DocumentEditorActivity::class.java).putExtra("mode", "excel")) }
+        findViewById<View>(com.aihub.app.R.id.btnOpenWordEditor).setOnClickListener { startActivity(Intent(this, DocumentEditorActivity::class.java).putExtra("mode", "word")) }
+        findViewById<View>(com.aihub.app.R.id.btnOpenPdfEditor).setOnClickListener { startActivity(Intent(this, DocumentEditorActivity::class.java).putExtra("mode", "pdf")) }
         findViewById<View>(com.aihub.app.R.id.btnBackFile).setOnClickListener { finish() }
 
         binding.spinnerMediaOperation.adapter = ArrayAdapter(
