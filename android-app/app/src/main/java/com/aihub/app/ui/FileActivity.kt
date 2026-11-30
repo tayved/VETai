@@ -85,6 +85,7 @@ class FileActivity : AppCompatActivity() {
         binding = ActivityFileBinding.inflate(layoutInflater)
         setContentView(binding.root)
         title = "Dosya Oluştur ve Düzenle"
+        findViewById<View>(com.aihub.app.R.id.btnBackFile).setOnClickListener { finish() }
 
         binding.spinnerMediaOperation.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item, mediaOperations
