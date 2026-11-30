@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:id="@+id/rootLayout" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="horizontal" android:padding="10dp" android:background="#07111F">
     <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.45" android:orientation="vertical">
         <TextView android:layout_width="match_parent" android:layout_height="40dp" android:text="VE-TA MEDIA" android:textColor="#7DEBFF" android:textStyle="bold" android:textSize="22sp" android:gravity="center_vertical"/>
@@ -10,7 +10,7 @@
             <Button android:id="@+id/tabVideo" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:text="▶ VİDEO"/>
         </LinearLayout>
         <TextView android:id="@+id/tvCount" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="MEDYA KÜTÜPHANESİ" android:textColor="#9DB7D4" android:textSize="11sp" android:padding="4dp"/>
-        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <FrameLayout android:id="@+id/mediaViewerFrame" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <LinearLayout android:id="@+id/imagePanel" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:background="#101F33">
                 <ImageView android:id="@+id/imagePreview" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="Seçilen resim"/>
             </LinearLayout>
