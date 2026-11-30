@@ -597,7 +597,7 @@ class MediaActivity : AppCompatActivity() {
         val rotatedW = kotlin.math.abs(sourceW * kotlin.math.cos(radians)) + kotlin.math.abs(sourceH * kotlin.math.sin(radians))
         val rotatedH = kotlin.math.abs(sourceW * kotlin.math.sin(radians)) + kotlin.math.abs(sourceH * kotlin.math.cos(radians))
         val fit = minOf(viewW / rotatedW, viewH / rotatedH)
-        val scale = fit * zoom
+        val scale = (fit * zoom).toFloat()
         val matrix = Matrix()
         matrix.postTranslate(-sourceW / 2f, -sourceH / 2f)
         matrix.postScale(scale, scale)
