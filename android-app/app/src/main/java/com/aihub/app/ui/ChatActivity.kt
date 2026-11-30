@@ -1042,13 +1042,21 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun extractWebQuery(message: String): String? {
-        // Türkçe büyük İ / küçük ı harflerini önce Türkçe kurallarıyla normalize et.
         val normalized = message.trim().lowercase(Locale("tr", "TR"))
-        val prefixes = listOf("internette ara", "web'de ara", "webde ara", "google'da ara", "googleda ara")
-        val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return null
-        val remainder = normalized.substring(prefix.length).trimStart()
-        val query = remainder.removePrefix(":").removePrefix("：").removePrefix("-").trim()
-        return query.takeIf { it.isNotBlank() }
+        val prefixes = listOf(
+            "internette ara", "internetten ara", "internette araştır", "internetten araştır",
+            "web'de ara", "webde ara", "web'de araştır", "webde araştır",
+            "google'da ara", "googleda ara", "google'da araştır"
+        )
+        val prefix = prefixes.firstOrNull { normalized.startsWith(it) }
+        if (prefix != null) {
+            val remainder = message.trim().substring(prefix.length).trimStart()
+            val query = remainder.removePrefix(":").removePrefix("：").removePrefix("-").trim()
+            return query.takeIf { it.isNotBlank() }
+        }
+        val intent = Regex("""(?iu)(?:internette|internetten|web(?:'de|de)|google(?:'da|da))\s+(?:ara|araştır|araştırma yap)\s*[:：-]?\s*(.+)$""")
+        val match = intent.find(message.trim())
+        return match?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
     }
 
     private fun appendDownloadCard(filename: String, mimeType: String, base64: String) {
