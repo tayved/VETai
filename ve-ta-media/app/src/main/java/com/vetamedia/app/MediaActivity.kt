@@ -151,9 +151,13 @@ class MediaActivity : AppCompatActivity() {
         )
         playbackControlIds.forEach { id ->
             findViewById<Button>(id).apply {
-                backgroundTintList = null
+                // Override the Material/AppCompat theme tint explicitly. A null tint
+                // can fall back to the theme's orange pressed-state color on some devices.
+                backgroundTintList = ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
                 setBackgroundResource(R.drawable.play_button_background)
+                backgroundTintList = ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
                 foreground = null
+                isPressed = false
                 stateListAnimator = null
                 elevation = 6f * resources.displayMetrics.density
                 translationZ = 2f * resources.displayMetrics.density
