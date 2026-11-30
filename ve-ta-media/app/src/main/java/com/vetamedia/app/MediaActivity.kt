@@ -640,7 +640,8 @@ class MediaActivity : AppCompatActivity() {
         zoom = (zoom * factor).coerceIn(0.5f, 5f)
         imagePreview.scaleType = ImageView.ScaleType.MATRIX
         val matrix = Matrix()
-        matrix.setScale(zoom, zoom, imagePreview.width / 2f, imagePreview.height / 2f)
+        matrix.postRotate(imageRotation, imagePreview.width / 2f, imagePreview.height / 2f)
+        matrix.postScale(zoom, zoom, imagePreview.width / 2f, imagePreview.height / 2f)
         imagePreview.imageMatrix = matrix
     }
 
