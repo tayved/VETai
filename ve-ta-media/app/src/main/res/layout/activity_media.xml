@@ -157,6 +157,10 @@
         <Button android:id="@+id/btnVideoStop" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="■" android:textSize="22sp" android:contentDescription="Durdur"/>
         <Button android:id="@+id/btnVideoFullscreen" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="⛶" android:textSize="22sp" android:contentDescription="Tam ekran"/>
         </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingEnd="6dp">
+            <TextView android:layout_width="42dp" android:layout_height="wrap_content" android:text="🔊" android:textColor="#DCEBFA" android:gravity="center"/>
+            <SeekBar android:id="@+id/seekVideoVolume" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:max="100" android:progress="100" android:contentDescription="Video ses seviyesi"/>
+        </LinearLayout>
     </LinearLayout>
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="DOSYALAR"
         android:textColor="#54D8F0" android:textStyle="bold" android:textSize="12sp" android:padding="7dp"/>
