@@ -27,7 +27,6 @@
   <com.google.android.material.button.MaterialButton android:id="@+id/btnSpeak" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="4dp" android:minWidth="0dp" android:text="SPEAK" android:textSize="10sp" android:singleLine="true" app:backgroundTint="#FFD3B8" app:cornerRadius="10dp"/>
   <com.google.android.material.button.MaterialButton android:id="@+id/btnVoice" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="4dp" android:minWidth="0dp" android:text="LISTEN" android:textSize="10sp" android:singleLine="true" app:backgroundTint="#D8C5F0" app:cornerRadius="10dp"/>
  </LinearLayout>
- <com.google.android.material.button.MaterialButton android:id="@+id/btnCopyChat" android:layout_width="match_parent" android:layout_height="1dp" android:visibility="gone" android:text="Kopyala"/>
  <com.google.android.material.button.MaterialButton android:id="@+id/btnAlarmMusic" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="Alarm"/>
  <com.google.android.material.button.MaterialButton android:id="@+id/btnArchive" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" android:text="Arşiv"/>
 </LinearLayout>
