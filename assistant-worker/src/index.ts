@@ -66,7 +66,7 @@ async function readJson(response: Response): Promise<any> {
   try { return JSON.parse(raw); } catch { throw new Error(`Servis geçerli JSON döndürmedi (HTTP ${response.status}). ${raw.slice(0, 180)}`); }
 }
 
-async function callProvider(env: Env, provider: Provider, message: string, media: { mimeType: string; data: string }[] = [], maxTokens = 4096): Promise<string> {
+async function callProvider(env: Env, provider: Provider, message: string, media: { mimeType: string; data: string }[] = [], maxTokens = 4096, usageOut?: { promptTokens: number; completionTokens: number; totalTokens: number }): Promise<string> {
   const key = env[KEY_NAMES[provider]];
   if (!key) throw new Error(`${provider} API anahtarı tanımlı değil.`);
   const model = MODELS[provider];
@@ -81,6 +81,7 @@ async function callProvider(env: Env, provider: Provider, message: string, media
     });
     const data = await readJson(res);
     if (!res.ok) throw new Error(data.error?.message || `Gemini HTTP ${res.status}`);
+    if (usageOut) { const u = data.usageMetadata || {}; usageOut.promptTokens = Number(u.promptTokenCount || 0); usageOut.completionTokens = Number(u.candidatesTokenCount || 0); usageOut.totalTokens = Number(u.totalTokenCount || (usageOut.promptTokens + usageOut.completionTokens)); }
     const answer = data.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("").trim();
     if (!answer) throw new Error("Gemini boş yanıt döndürdü.");
     return answer;
@@ -114,6 +115,7 @@ async function callProvider(env: Env, provider: Provider, message: string, media
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error?.message || `${provider} HTTP ${res.status}`);
+  if (usageOut) { const u = data.usage || {}; usageOut.promptTokens = Number(u.prompt_tokens || u.input_tokens || 0); usageOut.completionTokens = Number(u.completion_tokens || u.output_tokens || 0); usageOut.totalTokens = Number(u.total_tokens || (usageOut.promptTokens + usageOut.completionTokens)); }
   const answer = data.choices?.[0]?.message?.content;
   if (typeof answer !== "string" || !answer.trim()) throw new Error(`${provider} boş yanıt döndürdü.`);
   return answer.trim();
@@ -893,7 +895,7 @@ async function applyProjectFixes(originals: OriginalAttachment[], changes: Proje
   return { filename: "VT-AI-duzeltilmis-proje.zip", data: bytesToBase64(output), summary: changes.length + " dosya düzeltildi. Orijinal dosyalar değiştirilmedi; yeni ZIP ayrı kopya olarak hazırlandı." };
 }
 
-async function callManaged(profile: ManagedProfile, message: string): Promise<string> {
+async function callManaged(profile: ManagedProfile, message: string, usageOut?: { promptTokens: number; completionTokens: number; totalTokens: number }): Promise<string> {
   const endpoint = (profile.endpoint || "").trim();
   const model = (profile.model || "").trim();
   const key = (profile.apiKey || "").trim();
@@ -914,6 +916,7 @@ async function callManaged(profile: ManagedProfile, message: string): Promise<st
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error?.message || `Özel API HTTP ${res.status}`);
+  if (usageOut) { const u = data.usage || {}; usageOut.promptTokens = Number(u.prompt_tokens || u.input_tokens || 0); usageOut.completionTokens = Number(u.completion_tokens || u.output_tokens || 0); usageOut.totalTokens = Number(u.total_tokens || (usageOut.promptTokens + usageOut.completionTokens)); }
   const answer = data.choices?.[0]?.message?.content;
   if (typeof answer !== "string" || !answer.trim()) throw new Error("Özel API boş yanıt döndürdü.");
   return answer.trim();
@@ -1204,8 +1207,9 @@ export default {
       const managed = Array.isArray(body.apiProfiles) ? body.apiProfiles.slice(0, 10).find((p) => p && p.apiKey && p.endpoint && p.model) : undefined;
       if (managed && media.length === 0) {
         try {
-          const answer = await callManaged(managed, message);
-          return Response.json({ success: true, provider: managed.name || "Özel API", model: managed.model, answer, routing: "managed" }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+          const usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+          const answer = await callManaged(managed, message, usage);
+          return Response.json({ success: true, provider: managed.name || "Özel API", model: managed.model, answer, usage: { ...usage, measured: usage.totalTokens > 0, source: "provider_response" }, routing: "managed" }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
         } catch (e) {
           return Response.json({ success: false, error: "Uygulamada seçilen API yanıt veremedi.", details: e instanceof Error ? e.message : "Bilinmeyen hata" }, { status: 502, headers: cors });
         }
@@ -1222,9 +1226,10 @@ export default {
       const errors: string[] = [];
       for (const provider of configured) {
         try {
-          const answer = await callProvider(env, provider, message, media);
+          const usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+          const answer = await callProvider(env, provider, message, media, 4096, usage);
           return Response.json({
-            success: true, provider, model: MODELS[provider], answer,
+            success: true, provider, model: MODELS[provider], answer, usage: { ...usage, measured: usage.totalTokens > 0, source: "provider_response" },
             routing: body.provider === "auto" || !body.provider ? "automatic" : "requested",
             routingReason: route.reason,
             fallbackUsed: provider !== requested,
