@@ -234,6 +234,7 @@ class MediaActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnVideoNext).setOnClickListener { queueVideoNavigation(1) }
         findViewById<Button>(R.id.btnVideoMute).setOnClickListener { toggleVideoMute() }
         updateVideoMuteIcon(false)
+        updateAudioMuteIcon(false)
         findViewById<Button>(R.id.btnVideoStop).setOnClickListener {
             stopAllPlayback(clearMedia = false)
             findViewById<Button>(R.id.btnVideoPlayPause).text = "▶"
@@ -357,13 +358,13 @@ class MediaActivity : AppCompatActivity() {
             lastVolume = (volume.progress / 100f).coerceAtLeast(0.05f)
             setPlaybackVolume(0f)
             muted = true
-            findViewById<Button>(R.id.btnMute).text = "🔇"
+            updateAudioMuteIcon(true)
         } else {
             val restored = if (volume.progress == 0) lastVolume else volume.progress / 100f
             setPlaybackVolume(restored)
             if (volume.progress == 0) volume.progress = (restored * 100).toInt()
             muted = false
-            findViewById<Button>(R.id.btnMute).text = "🔊"
+            updateAudioMuteIcon(false)
         }
     }
 
@@ -588,6 +589,15 @@ class MediaActivity : AppCompatActivity() {
         handler.postDelayed({ updatePlaybackButtons() }, 120L)
     }
 
+
+    private fun updateAudioMuteIcon(muted: Boolean) {
+        val button = findViewById<Button>(R.id.btnMute)
+        val icon = if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up
+        button.text = ""
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+        button.compoundDrawablePadding = 0
+        button.contentDescription = if (muted) "Sesi aç" else "Sesi kapat"
+    }
 
     private fun updateVideoMuteIcon(muted: Boolean) {
         val button = findViewById<Button>(R.id.btnVideoMute)
