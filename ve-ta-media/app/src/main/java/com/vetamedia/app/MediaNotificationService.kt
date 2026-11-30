@@ -87,9 +87,8 @@ class MediaNotificationService : Service() {
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Kapat", close)
             .setStyle(androidx.media.app.NotificationCompat.MediaStyle()
                 .setMediaSession(session?.sessionToken)
-                .setShowActionsInCompactView(0, 1, 2)
-                .setShowCancelButton(true)
-                .setCancelButtonIntent(close))
+                .setShowActionsInCompactView(0, 1, 3)
+                .setShowCancelButton(false))
             .build()
     }
 
