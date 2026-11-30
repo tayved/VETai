@@ -6,6 +6,10 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
+import android.media.MediaMetadataRetriever
+import android.media.audiofx.EnvironmentalReverb
+import android.content.res.Configuration
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -49,6 +53,14 @@ class MediaActivity : AppCompatActivity() {
     private var muted = false
     private var lastVolume = 1f
     private var zoom = 1f
+    private var imageRotation = 0f
+    private var echoLevel = 0
+    private var reverb: EnvironmentalReverb? = null
+    private var videoFullscreen = false
+    private lateinit var videoPosition: SeekBar
+    private lateinit var videoCurrentTime: TextView
+    private lateinit var videoDurationText: TextView
+    private lateinit var albumArt: ImageView
     private lateinit var list: LinearLayout
     private lateinit var imagePanel: View
     private lateinit var audioPanel: View
@@ -66,6 +78,15 @@ class MediaActivity : AppCompatActivity() {
 
     private val progressTask = object : Runnable {
         override fun run() {
+            if (currentTab == TAB_VIDEO) {
+                val d = player?.duration ?: 0L
+                val c = player?.currentPosition ?: 0L
+                if (d > 0L && d < Long.MAX_VALUE / 2) {
+                    if (!videoPosition.isPressed) videoPosition.progress = ((c.coerceAtLeast(0L).coerceAtMost(d) * 1000L) / d).toInt().coerceIn(0, 1000)
+                    videoCurrentTime.text = formatTime(c)
+                    videoDurationText.text = formatTime(d)
+                }
+            }
             if (currentTab == TAB_AUDIO) {
                 val liveDuration = if (fallbackActive) fallbackPlayer?.duration?.toLong() ?: 0L else player?.duration ?: 0L
                 val duration = if (liveDuration > 0L && liveDuration < Long.MAX_VALUE / 2) liveDuration else selectedAudioDurationMs
@@ -97,6 +118,10 @@ class MediaActivity : AppCompatActivity() {
         volume = findViewById(R.id.seekVolume)
         currentTime = findViewById(R.id.tvCurrentTime)
         durationText = findViewById(R.id.tvDuration)
+        videoPosition = findViewById(R.id.seekVideoPosition)
+        videoCurrentTime = findViewById(R.id.tvVideoCurrentTime)
+        videoDurationText = findViewById(R.id.tvVideoDuration)
+        albumArt = findViewById(R.id.albumArt)
         position.max = 1000
         videoView.useController = false
         videoView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -144,6 +169,8 @@ class MediaActivity : AppCompatActivity() {
             player?.pause()
             player?.seekTo(0)
             findViewById<Button>(R.id.btnVideoPlayPause).text = "▶"
+            videoPosition.progress = 0
+            videoCurrentTime.text = "0:00"
         }
 
         volume.progress = 100
@@ -166,6 +193,20 @@ class MediaActivity : AppCompatActivity() {
                 }
             }
         })
+        findViewById<Button>(R.id.btnRotateLeft).setOnClickListener { rotateImage(-90f) }
+        findViewById<Button>(R.id.btnRotateRight).setOnClickListener { rotateImage(90f) }
+        findViewById<Button>(R.id.btnEchoDown).setOnClickListener { setEchoLevel(echoLevel - 1) }
+        findViewById<Button>(R.id.btnEchoUp).setOnClickListener { setEchoLevel(echoLevel + 1) }
+        videoPosition.max = 1000
+        videoPosition.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, value: Int, fromUser: Boolean) {}
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {
+                val d = player?.duration ?: 0L
+                if (d > 0L) player?.seekTo(d * videoPosition.progress / 1000L)
+            }
+        })
+        findViewById<Button>(R.id.btnVideoFullscreen).setOnClickListener { toggleVideoFullscreen() }
         findViewById<Button>(R.id.btnZoomIn).setOnClickListener { changeZoom(1.25f) }
         findViewById<Button>(R.id.btnZoomOut).setOnClickListener { changeZoom(0.8f) }
         findViewById<Button>(R.id.btnZoomReset).setOnClickListener { resetZoom() }
@@ -531,10 +572,68 @@ class MediaActivity : AppCompatActivity() {
         try {
             imagePreview.setImageURI(item.uri)
             imagePreview.contentDescription = item.name
+            imageRotation = 0f
             resetZoom()
         } catch (e: Exception) {
             Toast.makeText(this, "Resim açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun rotateImage(degrees: Float) {
+        imageRotation = (imageRotation + degrees) % 360f
+        val matrix = Matrix()
+        matrix.postRotate(imageRotation, imagePreview.width / 2f, imagePreview.height / 2f)
+        matrix.postScale(zoom, zoom, imagePreview.width / 2f, imagePreview.height / 2f)
+        imagePreview.scaleType = ImageView.ScaleType.MATRIX
+        imagePreview.imageMatrix = matrix
+    }
+
+    private fun toggleVideoFullscreen() {
+        videoFullscreen = !videoFullscreen
+        val chrome = if (videoFullscreen) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.tabImages).visibility = chrome
+        findViewById<View>(R.id.tabAudio).visibility = chrome
+        findViewById<View>(R.id.tabVideo).visibility = chrome
+        findViewById<View>(R.id.tvCount).visibility = chrome
+        findViewById<View>(R.id.videoControls).visibility = if (videoFullscreen) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.mediaList).parent.let { it.visibility = chrome }
+        window.decorView.systemUiVisibility = if (videoFullscreen)
+            (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+            else View.SYSTEM_UI_FLAG_VISIBLE
+        findViewById<Button>(R.id.btnVideoFullscreen).text = if (videoFullscreen) "⛶" else "⛶"
+        videoView.requestLayout()
+    }
+
+    private fun setEchoLevel(level: Int) {
+        echoLevel = level.coerceIn(0, 10)
+        findViewById<TextView>(R.id.tvEchoLabel).text = "EKO  $echoLevel"
+        try {
+            reverb?.release()
+            val session = if (fallbackActive) fallbackPlayer?.audioSessionId ?: 0 else player?.audioSessionId ?: 0
+            if (session > 0 && echoLevel > 0) {
+                reverb = EnvironmentalReverb(0, session).apply {
+                    enabled = true
+                    reverbLevel = (echoLevel * 100).toShort()
+                    roomLevel = (echoLevel * -80).toShort()
+                }
+            } else reverb = null
+        } catch (_: Exception) { reverb = null }
+    }
+
+    private fun loadArtwork(uri: Uri) {
+        try {
+            val retriever = MediaMetadataRetriever()
+            retriever.setDataSource(this, uri)
+            val bytes = retriever.embeddedPicture
+            if (bytes != null) albumArt.setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            else albumArt.setImageResource(R.drawable.ic_launcher_foreground)
+            retriever.release()
+        } catch (_: Exception) { albumArt.setImageResource(R.drawable.ic_launcher_foreground) }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        window.decorView.post { videoView.requestLayout(); imagePreview.requestLayout(); audioPanel.requestLayout() }
     }
 
     private fun changeZoom(factor: Float) {
@@ -557,6 +656,7 @@ class MediaActivity : AppCompatActivity() {
             fallbackPlayer = null
             fallbackActive = false
             if (audio) {
+                loadArtwork(item.uri)
                 currentAudioUri = item.uri
                 selectedAudioDurationMs = item.duration
             } else currentAudioUri = null
@@ -573,6 +673,7 @@ class MediaActivity : AppCompatActivity() {
             exo.prepare()
             exo.play()
             if (audio) {
+                setEchoLevel(echoLevel)
                 titleView.text = item.name
                 position.progress = 0
                 currentTime.text = "0:00"
@@ -625,6 +726,8 @@ class MediaActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacks(progressTask)
         stopEqualizer()
+        reverb?.release()
+        reverb = null
         videoView.player = null
         player?.release()
         player = null
