@@ -609,14 +609,23 @@ class MediaActivity : AppCompatActivity() {
         if (items.isEmpty()) {
             list.addView(TextView(this).apply { text = "Bu kategoride dosya bulunamadı."; textSize = 15f; setTextColor(0xFFEAF5FF.toInt()); setPadding(18, 24, 18, 24) })
         }
+        val highlightedAudio = if (currentTab == TAB_AUDIO) (pendingAudioIndex ?: currentAudio) else -1
         items.forEachIndexed { index, item ->
+            val isCurrentAudio = currentTab == TAB_AUDIO && index == highlightedAudio
             list.addView(TextView(this).apply {
-                text = (when (currentTab) { TAB_IMAGES -> "▧  "; TAB_AUDIO -> "♫  "; else -> "▶  " }) +
+                text = (when (currentTab) { TAB_IMAGES -> "▧  "; TAB_AUDIO -> if (isCurrentAudio) "♫  ▶  " else "♫  "; else -> "▶  " }) +
                     item.name + if (item.duration > 0) "   •   ${formatTime(item.duration)}" else ""
                 textSize = 14f
-                setTextColor(0xFFEAF5FF.toInt())
+                setTextColor(if (isCurrentAudio) 0xFFFFFFFF.toInt() else 0xFFEAF5FF.toInt())
                 setPadding(16, 17, 16, 17)
-                setBackgroundResource(android.R.drawable.list_selector_background)
+                if (isCurrentAudio) {
+                    setBackgroundColor(0xFF087F9D.toInt())
+                    elevation = 3f * resources.displayMetrics.density
+                    isSelected = true
+                    contentDescription = "Şu anda seçili parça: ${item.name}"
+                } else {
+                    setBackgroundResource(android.R.drawable.list_selector_background)
+                }
                 setOnClickListener {
                     when (currentTab) {
                         TAB_IMAGES -> showImage(item)
@@ -936,6 +945,9 @@ class MediaActivity : AppCompatActivity() {
         val target = (start + direction).coerceIn(0, audios.lastIndex)
         if (target == start) return
         pendingAudioIndex = target
+        // Show the destination in the playlist immediately, even while rapid
+        // taps are being coalesced into one playback transition.
+        showItems()
         handler.removeCallbacks(audioNavigationTask)
         handler.postDelayed(audioNavigationTask, 250L)
     }
@@ -943,6 +955,8 @@ class MediaActivity : AppCompatActivity() {
     private fun playAudio(index: Int) {
         if (index !in audios.indices) return
         currentAudio = index
+        pendingAudioIndex = null
+        showItems()
         startMedia(audios[index], true)
     }
 
