@@ -129,7 +129,6 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         appendToChat("VETA AI ASISTAN'a hoş geldiniz!\nSorunuzu yazabilir veya mikrofonla söyleyebilirsiniz. Asistanın adını Ayarlar bölümünden istediğiniz zaman belirleyebilirsiniz. İnternet araması için 'İnternette ara: ...' deyin.\n\n")
         binding.btnSend.setOnClickListener { sendMessage() }
         binding.btnApiSettings.setOnClickListener { showSettingsMenu() }
-        findViewById<View>(com.aihub.app.R.id.btnCopyChat).setOnClickListener { copyChat() }
         binding.btnAttach.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
         findViewById<View>(com.aihub.app.R.id.btnFileTools).setOnClickListener {
             startActivity(Intent(this, FileActivity::class.java))
@@ -701,7 +700,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun showSettingsMenu() {
-        val items = arrayOf("API", "ALARM", "ARCHIVE", "AI NAME", "SOHBETİ KOPYALA")
+        val items = arrayOf("API", "ALARM", "ARCHIVE", "AI NAME")
         AlertDialog.Builder(this)
             .setTitle("SETTING")
             .setItems(items) { _, which ->
@@ -710,7 +709,6 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     1 -> showAlarmSettings()
                     2 -> startActivity(Intent(this, ArchiveActivity::class.java))
                     3 -> editAssistantName()
-                    4 -> copyChat()
                 }
             }
             .setNegativeButton("BACK", null)
