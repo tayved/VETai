@@ -78,6 +78,7 @@ class MediaActivity : AppCompatActivity() {
     private lateinit var titleView: TextView
     private lateinit var position: SeekBar
     private lateinit var volume: SeekBar
+    private lateinit var videoVolume: SeekBar
     private lateinit var currentTime: TextView
     private lateinit var durationText: TextView
     private val handler = Handler(Looper.getMainLooper())
@@ -132,6 +133,7 @@ class MediaActivity : AppCompatActivity() {
         artistArtwork = findViewById(R.id.artistArtwork)
         position = findViewById(R.id.seekPosition)
         volume = findViewById(R.id.seekVolume)
+        videoVolume = findViewById(R.id.seekVideoVolume)
         currentTime = findViewById(R.id.tvCurrentTime)
         durationText = findViewById(R.id.tvDuration)
         videoPosition = findViewById(R.id.seekVideoPosition)
@@ -141,6 +143,11 @@ class MediaActivity : AppCompatActivity() {
         videoView.useController = false
         videoView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         buildFullscreenOverlay()
+
+        // Use a fixed teal tint for both play buttons, including their pressed state.
+        val playTint = ColorStateList.valueOf(0xFF087F9D.toInt())
+        playButton.backgroundTintList = playTint
+        findViewById<Button>(R.id.btnVideoPlayPause).backgroundTintList = playTint
 
         findViewById<Button>(R.id.tabImages).setOnClickListener { selectTab(TAB_IMAGES) }
         findViewById<Button>(R.id.tabAudio).setOnClickListener { selectTab(TAB_AUDIO) }
@@ -193,6 +200,14 @@ class MediaActivity : AppCompatActivity() {
         volume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, value: Int, fromUser: Boolean) {
                 if (!muted) setPlaybackVolume(value.coerceIn(0, 100) / 100f)
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        videoVolume.progress = 100
+        videoVolume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, value: Int, fromUser: Boolean) {
+                player?.volume = value.coerceIn(0, 100) / 100f
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) {}
