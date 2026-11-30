@@ -32,12 +32,9 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: veta-media-gradle-${{ hashFiles('ve-ta-media/**/*.gradle*') }}
-      - name: Generate Gradle Wrapper
-        working-directory: ve-ta-media
-        run: gradle wrapper --gradle-version 8.10.2
       - name: Build VE-TA MEDIA APK
         working-directory: ve-ta-media
-        run: ./gradlew assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon
       - name: Upload VE-TA MEDIA APK
         uses: actions/upload-artifact@v4
         with:
