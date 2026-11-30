@@ -3,6 +3,7 @@ package com.vetamedia.app
 import android.Manifest
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.net.Uri
@@ -41,6 +42,7 @@ class MediaActivity : AppCompatActivity() {
     private var fallbackActive = false
     private var currentAudio = -1
     private var currentAudioUri: Uri? = null
+    private var selectedAudioDurationMs = 0L
     private var currentTab = TAB_IMAGES
     private var muted = false
     private var lastVolume = 1f
@@ -63,15 +65,19 @@ class MediaActivity : AppCompatActivity() {
     private val progressTask = object : Runnable {
         override fun run() {
             if (currentTab == TAB_AUDIO) {
-                val duration = if (fallbackActive) fallbackPlayer?.duration?.toLong() ?: 0L else player?.duration ?: 0L
+                val liveDuration = if (fallbackActive) fallbackPlayer?.duration?.toLong() ?: 0L else player?.duration ?: 0L
+                val duration = if (liveDuration > 0L && liveDuration < Long.MAX_VALUE / 2) liveDuration else selectedAudioDurationMs
                 val current = if (fallbackActive) fallbackPlayer?.currentPosition?.toLong() ?: 0L else player?.currentPosition ?: 0L
                 if (duration > 0L) {
-                    if (!position.isPressed) position.progress = ((current * 1000L) / duration).toInt().coerceIn(0, 1000)
+                    if (!position.isPressed) {
+                        position.max = 1000
+                        position.progress = ((current.coerceAtLeast(0L).coerceAtMost(duration) * 1000L) / duration).toInt().coerceIn(0, 1000)
+                    }
                     currentTime.text = formatTime(current)
                     durationText.text = formatTime(duration)
                 }
             }
-            handler.postDelayed(this, 250)
+            handler.postDelayed(this, 200)
         }
     }
 
@@ -247,7 +253,10 @@ class MediaActivity : AppCompatActivity() {
                     override fun onPlaybackStateChanged(state: Int) {
                         if (currentTab == TAB_AUDIO && !fallbackActive && state == Player.STATE_READY) {
                             val d = exo.duration
-                            if (d > 0L) durationText.text = formatTime(d)
+                            if (d > 0L && d < Long.MAX_VALUE / 2) {
+                                selectedAudioDurationMs = d
+                                durationText.text = formatTime(d)
+                            }
                         }
                         if (state == Player.STATE_ENDED && currentTab == TAB_AUDIO) {
                             position.progress = 1000
@@ -277,6 +286,7 @@ class MediaActivity : AppCompatActivity() {
             fallbackPlayer = mp
             mp.setOnPreparedListener {
                 it.setVolume(if (muted) 0f else volume.progress / 100f, if (muted) 0f else volume.progress / 100f)
+                selectedAudioDurationMs = it.duration.toLong()
                 durationText.text = formatTime(it.duration.toLong())
                 position.progress = 0
                 it.start()
@@ -359,6 +369,7 @@ class MediaActivity : AppCompatActivity() {
 
     private fun selectTab(tab: Int) {
         currentTab = tab
+        updateTabButtonAppearance(tab)
         imagePanel.visibility = if (tab == TAB_IMAGES) View.VISIBLE else View.GONE
         audioPanel.visibility = if (tab == TAB_AUDIO) View.VISIBLE else View.GONE
         videoView.visibility = if (tab == TAB_VIDEO) View.VISIBLE else View.GONE
@@ -368,6 +379,26 @@ class MediaActivity : AppCompatActivity() {
         findViewById<View>(R.id.videoControls).visibility = if (tab == TAB_VIDEO) View.VISIBLE else View.GONE
         stopEqualizer()
         showItems()
+    }
+
+    private fun updateTabButtonAppearance(selected: Int) {
+        val buttons = listOf(
+            findViewById<Button>(R.id.tabImages),
+            findViewById<Button>(R.id.tabAudio),
+            findViewById<Button>(R.id.tabVideo)
+        )
+        val selectedColor = 0xFF087F9D.toInt()
+        val idleColor = 0xFF20364F.toInt()
+        val selectedText = 0xFFFFFFFF.toInt()
+        val idleText = 0xFFB8C9DC.toInt()
+        buttons.forEachIndexed { index, button ->
+            val active = index == selected
+            button.backgroundTintList = ColorStateList.valueOf(if (active) selectedColor else idleColor)
+            button.setTextColor(if (active) selectedText else idleText)
+            button.alpha = if (active) 1f else 0.78f
+            button.isSelected = active
+            button.elevation = if (active) 6f * resources.displayMetrics.density else 0f
+        }
     }
 
     private fun showItems() {
@@ -430,7 +461,10 @@ class MediaActivity : AppCompatActivity() {
             fallbackPlayer?.release()
             fallbackPlayer = null
             fallbackActive = false
-            if (audio) currentAudioUri = item.uri else currentAudioUri = null
+            if (audio) {
+                currentAudioUri = item.uri
+                selectedAudioDurationMs = item.duration
+            } else currentAudioUri = null
             val exo = ensurePlayer()
             exo.stop()
             exo.clearMediaItems()
