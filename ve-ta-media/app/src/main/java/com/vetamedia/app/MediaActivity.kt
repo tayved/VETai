@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
+import android.media.MediaMetadataRetriever
+import android.graphics.BitmapFactory
 import android.media.audiofx.Equalizer
 import android.content.res.Configuration
 import android.net.Uri
@@ -60,6 +62,12 @@ class MediaActivity : AppCompatActivity() {
     private lateinit var videoPosition: SeekBar
     private lateinit var videoCurrentTime: TextView
     private lateinit var videoDurationText: TextView
+    private lateinit var artistArtwork: ImageView
+    private lateinit var fullscreenOverlay: LinearLayout
+    private lateinit var fullscreenSeek: SeekBar
+    private lateinit var fullscreenCurrent: TextView
+    private lateinit var fullscreenDuration: TextView
+    private lateinit var fullscreenPlay: Button
     private lateinit var list: LinearLayout
     private lateinit var imagePanel: View
     private lateinit var audioPanel: View
@@ -85,6 +93,7 @@ class MediaActivity : AppCompatActivity() {
                     if (!videoPosition.isPressed) videoPosition.progress = ((c.coerceAtLeast(0L).coerceAtMost(d) * 1000L) / d).toInt().coerceIn(0, 1000)
                     videoCurrentTime.text = formatTime(c)
                     videoDurationText.text = formatTime(d)
+                    if (::fullscreenSeek.isInitialized) { fullscreenSeek.progress = videoPosition.progress; fullscreenCurrent.text = formatTime(c); fullscreenDuration.text = formatTime(d) }
                 }
             }
             if (currentTab == TAB_AUDIO) {
@@ -116,7 +125,8 @@ class MediaActivity : AppCompatActivity() {
         videoView = findViewById(R.id.videoPlayerView)
         imagePreview = findViewById(R.id.imagePreview)
         playButton = findViewById(R.id.btnPlayPause)
-        titleView = findViewById(R.id.tvNowPlaying)
+        titleView = findViewById(R.id.tvTrackInfo)
+        artistArtwork = findViewById(R.id.artistArtwork)
         position = findViewById(R.id.seekPosition)
         volume = findViewById(R.id.seekVolume)
         currentTime = findViewById(R.id.tvCurrentTime)
@@ -127,6 +137,7 @@ class MediaActivity : AppCompatActivity() {
         position.max = 1000
         videoView.useController = false
         videoView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+        buildFullscreenOverlay()
 
         findViewById<Button>(R.id.tabImages).setOnClickListener { selectTab(TAB_IMAGES) }
         findViewById<Button>(R.id.tabAudio).setOnClickListener { selectTab(TAB_AUDIO) }
@@ -364,6 +375,7 @@ class MediaActivity : AppCompatActivity() {
                             it.setVolume(if (muted) 0f else volume.progress / 100f, if (muted) 0f else volume.progress / 100f)
                             selectedAudioDurationMs = it.duration.toLong()
                             durationText.text = formatTime(it.duration.toLong())
+                            updateTrackInformation(MediaFile(currentAudioUri ?: Uri.EMPTY, queryDisplayName(currentAudioUri ?: Uri.EMPTY), it.duration.toLong()))
                             position.progress = 0
                             it.start()
                             updateAudioButtons()
@@ -548,11 +560,7 @@ class MediaActivity : AppCompatActivity() {
     private fun showItems() {
         list.removeAllViews()
         val items = when (currentTab) { TAB_IMAGES -> images; TAB_AUDIO -> audios; else -> videos }
-        findViewById<TextView>(R.id.tvCount).text = when (currentTab) {
-            TAB_IMAGES -> "RESİMLER: ${images.size}"
-            TAB_AUDIO -> "MÜZİKLER: ${audios.size}"
-            else -> "VİDEOLAR: ${videos.size}"
-        }
+        findViewById<View>(R.id.tvCount).visibility = View.GONE
         if (items.isEmpty()) {
             list.addView(TextView(this).apply { text = "Bu kategoride dosya bulunamadı."; textSize = 15f; setTextColor(0xFFEAF5FF.toInt()); setPadding(18, 24, 18, 24) })
         }
@@ -613,6 +621,77 @@ class MediaActivity : AppCompatActivity() {
         applyImageTransform()
     }
 
+    private fun updateTrackInformation(item: MediaFile) {
+        var artist = ""
+        var album = ""
+        var title = item.name.substringBeforeLast('.', item.name)
+        var art: android.graphics.Bitmap? = null
+        try {
+            val retriever = MediaMetadataRetriever()
+            retriever.setDataSource(this, item.uri)
+            artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST).orEmpty()
+            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).orEmpty()
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }?.let { title = it }
+            retriever.embeddedPicture?.let { bytes -> art = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+            retriever.release()
+        } catch (_: Exception) {}
+        titleView.text = listOf("Parça: $title", artist.takeIf { it.isNotBlank() }?.let { "Sanatçı: $it" }, album.takeIf { it.isNotBlank() }?.let { "Albüm: $it" })
+            .filterNotNull().joinToString("\n")
+        if (art != null) artistArtwork.setImageBitmap(art)
+        else {
+            try { artistArtwork.setImageDrawable(packageManager.getApplicationIcon(packageName)) }
+            catch (_: Exception) { artistArtwork.setImageResource(R.mipmap.ic_launcher) }
+            artistArtwork.scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+    }
+
+    private fun buildFullscreenOverlay() {
+        val frame = findViewById<FrameLayout>(R.id.mediaViewerFrame)
+        fullscreenOverlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 12, 12, 12)
+            setBackgroundColor(0x55000000)
+            visibility = View.GONE
+        }
+        val top = LinearLayout(this).apply { gravity = android.view.Gravity.END }
+        val back = Button(this).apply {
+            text = "↩"
+            textSize = 24f
+            contentDescription = "Tam ekrandan çık"
+            setOnClickListener { if (videoFullscreen) toggleVideoFullscreen() }
+        }
+        top.addView(back, LinearLayout.LayoutParams(54, 48))
+        fullscreenOverlay.addView(top, LinearLayout.LayoutParams(-1, -2))
+        fullscreenOverlay.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 8, 8, 4); setBackgroundColor(0x99000000.toInt()) }
+        val times = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        fullscreenCurrent = TextView(this).apply { text = "0:00"; setTextColor(-1) }
+        fullscreenDuration = TextView(this).apply { text = "0:00"; setTextColor(-1); gravity = android.view.Gravity.END }
+        fullscreenSeek = SeekBar(this).apply {
+            max = 1000
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {}
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) { val d = player?.duration ?: 0L; if (d > 0L) player?.seekTo(d * progress / 1000L) }
+            })
+        }
+        times.addView(fullscreenCurrent, LinearLayout.LayoutParams(48, -2))
+        times.addView(fullscreenSeek, LinearLayout.LayoutParams(0, -2, 1f))
+        times.addView(fullscreenDuration, LinearLayout.LayoutParams(48, -2))
+        bottom.addView(times)
+        val actions = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER }
+        fullscreenPlay = Button(this).apply {
+            text = "▶"; textSize = 22f
+            setOnClickListener { player?.let { if (it.isPlaying) it.pause() else it.play(); text = if (it.isPlaying) "⏸" else "▶" } }
+        }
+        val stop = Button(this).apply { text = "■"; textSize = 22f; setOnClickListener { player?.pause(); player?.seekTo(0); fullscreenSeek.progress = 0; fullscreenCurrent.text = "0:00"; fullscreenPlay.text = "▶" } }
+        actions.addView(fullscreenPlay, LinearLayout.LayoutParams(0, 48, 1f))
+        actions.addView(stop, LinearLayout.LayoutParams(0, 48, 1f))
+        bottom.addView(actions)
+        fullscreenOverlay.addView(bottom, LinearLayout.LayoutParams(-1, -2))
+        frame.addView(fullscreenOverlay, FrameLayout.LayoutParams(-1, -1))
+    }
+
     private fun toggleVideoFullscreen() {
         videoFullscreen = !videoFullscreen
         fullscreenBackCallback.isEnabled = videoFullscreen
@@ -620,13 +699,14 @@ class MediaActivity : AppCompatActivity() {
         findViewById<View>(R.id.tabImages).visibility = chrome
         findViewById<View>(R.id.tabAudio).visibility = chrome
         findViewById<View>(R.id.tabVideo).visibility = chrome
-        findViewById<View>(R.id.tvCount).visibility = chrome
+        findViewById<View>(R.id.tvCount).visibility = View.GONE
+        fullscreenOverlay.visibility = if (videoFullscreen) View.VISIBLE else View.GONE
         findViewById<View>(R.id.videoControls).visibility = if (videoFullscreen) View.GONE else View.VISIBLE
         (findViewById<View>(R.id.mediaList).parent as View).visibility = chrome
         window.decorView.systemUiVisibility = if (videoFullscreen)
             (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
             else View.SYSTEM_UI_FLAG_VISIBLE
-        findViewById<Button>(R.id.btnVideoFullscreen).text = if (videoFullscreen) "⛶" else "⛶"
+        findViewById<Button>(R.id.btnVideoFullscreen).text = "⛶"
         videoView.requestLayout()
     }
 
@@ -724,7 +804,7 @@ class MediaActivity : AppCompatActivity() {
             exo.play()
             if (audio) {
                 attachEqualizer()
-                titleView.text = item.name
+                updateTrackInformation(item)
                 position.progress = 0
                 currentTime.text = "0:00"
                 durationText.text = if (item.duration > 0) formatTime(item.duration) else "0:00"
