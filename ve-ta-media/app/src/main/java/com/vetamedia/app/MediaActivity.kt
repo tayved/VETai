@@ -1,10 +1,12 @@
 package com.vetamedia.app
 
 import android.Manifest
+import android.app.AlertDialog
 import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ContentValues
 import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.content.pm.PackageManager
@@ -52,6 +54,7 @@ class MediaActivity : AppCompatActivity() {
     private var fallbackActive = false
     private var currentAudio = -1
     private var currentImage = -1
+    private var pendingMediaEdit: Pair<Uri, ContentValues>? = null
     private var currentVideo = -1
     private var currentAudioUri: Uri? = null
     private var selectedAudioDurationMs = 0L
@@ -779,6 +782,136 @@ class MediaActivity : AppCompatActivity() {
             resetZoom()
         } catch (e: Exception) {
             Toast.makeText(this, "Resim açılamadı: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showEditDialog(item: MediaFile) {
+        val ext = item.name.substringAfterLast('.', "").lowercase()
+        val isAudio = ext in listOf("mp3", "m4a", "aac", "wav", "ogg", "flac", "opus", "wma")
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 8, 20, 4)
+        }
+        fun input(hintText: String, initial: String): EditText {
+            return EditText(this).apply {
+                hint = hintText
+                setSingleLine(true)
+                setText(initial)
+            }
+        }
+        val nameInput = input("Dosya adı", item.name)
+        fields.addView(nameInput)
+        var titleInput: EditText? = null
+        var artistInput: EditText? = null
+        var albumInput: EditText? = null
+        if (isAudio) {
+            var title = item.name.substringBeforeLast('.', item.name)
+            var artist = ""
+            var album = ""
+            try {
+                val retriever = MediaMetadataRetriever()
+                retriever.setDataSource(this, item.uri)
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.let { title = it }
+                artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST).orEmpty()
+                album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).orEmpty()
+                retriever.release()
+            } catch (_: Exception) {}
+            titleInput = input("Parça adı", title)
+            artistInput = input("Sanatçı", artist)
+            albumInput = input("Albüm", album)
+            fields.addView(titleInput)
+            fields.addView(artistInput)
+            fields.addView(albumInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Dosya bilgilerini düzenle")
+            .setView(fields)
+            .setNegativeButton("Vazgeç", null)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val newName = nameInput.text.toString().trim()
+                if (newName.isBlank() || newName.contains("/") || newName.contains("\\")) {
+                    Toast.makeText(this, "Geçerli bir dosya adı girin.", Toast.LENGTH_LONG).show()
+                } else {
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, newName)
+                        if (isAudio) {
+                            put(MediaStore.Audio.Media.TITLE, titleInput?.text?.toString()?.trim().orEmpty())
+                            put(MediaStore.Audio.Media.ARTIST, artistInput?.text?.toString()?.trim().orEmpty())
+                            put(MediaStore.Audio.Media.ALBUM, albumInput?.text?.toString()?.trim().orEmpty())
+                        }
+                    }
+                    requestMediaWrite(item.uri, values)
+                }
+            }
+            .show()
+    }
+
+    private fun requestMediaWrite(uri: Uri, values: ContentValues) {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val request = MediaStore.createWriteRequest(contentResolver, listOf(uri))
+                pendingMediaEdit = uri to values
+                startIntentSenderForResult(request.intentSender, 72, null, 0, 0, 0)
+            } else {
+                contentResolver.update(uri, values, null, null)
+                loadMedia()
+                Toast.makeText(this, "Dosya bilgileri güncellendi.", Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Dosya düzenlenemedi: " + (e.localizedMessage ?: "izin gerekli"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun confirmDelete(item: MediaFile) {
+        AlertDialog.Builder(this)
+            .setTitle("Dosya telefondan silinsin mi?")
+            .setMessage("\"" + item.name + "\" cihazdan tamamen silinecek. Bu işlem geri alınamaz.")
+            .setNegativeButton("İptal", null)
+            .setPositiveButton("Sil") { _, _ -> requestMediaDelete(item.uri) }
+            .show()
+    }
+
+    private fun requestMediaDelete(uri: Uri) {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val request = MediaStore.createDeleteRequest(contentResolver, listOf(uri))
+                startIntentSenderForResult(request.intentSender, 73, null, 0, 0, 0)
+            } else {
+                val count = contentResolver.delete(uri, null, null)
+                if (count > 0) {
+                    loadMedia()
+                    Toast.makeText(this, "Dosya telefondan silindi.", Toast.LENGTH_SHORT).show()
+                } else Toast.makeText(this, "Dosya silinemedi.", Toast.LENGTH_LONG).show()
+            }
+        } catch (e: Exception) {
+            if (Build.VERSION.SDK_INT >= 29 && e is android.app.RecoverableSecurityException) {
+                startIntentSenderForResult(e.userAction.actionIntent.intentSender, 73, null, 0, 0, 0)
+            } else {
+                Toast.makeText(this, "Silme işlemi yapılamadı: " + (e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    @Deprecated("Activity result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 72) {
+            val pending = pendingMediaEdit
+            pendingMediaEdit = null
+            if (resultCode == RESULT_OK && pending != null) {
+                try {
+                    contentResolver.update(pending.first, pending.second, null, null)
+                    loadMedia()
+                    Toast.makeText(this, "Dosya adı ve bilgileri kaydedildi.", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Değişiklik kaydedilemedi: " + (e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
+                }
+            }
+        } else if (requestCode == 73) {
+            if (resultCode == RESULT_OK) {
+                loadMedia()
+                Toast.makeText(this, "Dosya telefondan silindi.", Toast.LENGTH_SHORT).show()
+            } else Toast.makeText(this, "Silme izni verilmedi.", Toast.LENGTH_SHORT).show()
         }
     }
 
