@@ -420,6 +420,8 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    fun openAlarmSettingsFromSettings() { showAlarmSettings() }
+
     private fun showAlarmSettings() {
         val options = arrayOf("Müzik seç", "Alarm ses seviyesini ayarla", "Hatırlatmaları yönet")
         AlertDialog.Builder(this)
