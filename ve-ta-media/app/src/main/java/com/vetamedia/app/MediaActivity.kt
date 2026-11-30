@@ -82,6 +82,12 @@ class MediaActivity : AppCompatActivity() {
     private lateinit var currentTime: TextView
     private lateinit var durationText: TextView
     private val handler = Handler(Looper.getMainLooper())
+    private var pendingAudioIndex: Int? = null
+    private val audioNavigationTask = Runnable {
+        val target = pendingAudioIndex
+        pendingAudioIndex = null
+        if (target != null && target in audios.indices) playAudio(target)
+    }
     private val bars by lazy { (1..10).map { findViewById<View>(resources.getIdentifier("bar$it", "id", packageName)) } }
     private val animators = mutableListOf<ValueAnimator>()
     private lateinit var fullscreenBackCallback: OnBackPressedCallback
@@ -153,10 +159,11 @@ class MediaActivity : AppCompatActivity() {
             findViewById<Button>(id).apply {
                 // Override the Material/AppCompat theme tint explicitly. A null tint
                 // can fall back to the theme's orange pressed-state color on some devices.
-                backgroundTintList = ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
-                setBackgroundResource(R.drawable.play_button_background)
-                backgroundTintList = ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
-                foreground = null
+                backgroundTintList = null
+                background = resources.getDrawable(R.drawable.play_button_background, theme)
+                backgroundTintList = null
+                // Remove the framework's default orange ripple/foreground entirely.
+                foreground = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
                 isPressed = false
                 stateListAnimator = null
                 elevation = 6f * resources.displayMetrics.density
@@ -198,8 +205,8 @@ class MediaActivity : AppCompatActivity() {
             playButton.text = "▶"
             stopEqualizer()
         }
-        findViewById<Button>(R.id.btnPrevious).setOnClickListener { if (currentAudio > 0) playAudio(currentAudio - 1) }
-        findViewById<Button>(R.id.btnNext).setOnClickListener { if (currentAudio in 0 until audios.lastIndex) playAudio(currentAudio + 1) }
+        findViewById<Button>(R.id.btnPrevious).setOnClickListener { queueAudioNavigation(-1) }
+        findViewById<Button>(R.id.btnNext).setOnClickListener { queueAudioNavigation(1) }
         findViewById<Button>(R.id.btnMute).setOnClickListener { toggleMute() }
         findViewById<Button>(R.id.btnVideoPlayPause).setOnClickListener {
             player?.let { p ->
@@ -891,6 +898,20 @@ class MediaActivity : AppCompatActivity() {
         }
     }
 
+    // Coalesce rapid next/previous taps into one player transition. ExoPlayer
+    // must finish the current asynchronous prepare/stop transition before another
+    // media item is installed; restarting it on every tap can freeze or crash.
+    private fun queueAudioNavigation(direction: Int) {
+        if (audios.isEmpty()) return
+        val base = pendingAudioIndex ?: currentAudio
+        val start = if (base in audios.indices) base else 0
+        val target = (start + direction).coerceIn(0, audios.lastIndex)
+        if (target == start) return
+        pendingAudioIndex = target
+        handler.removeCallbacks(audioNavigationTask)
+        handler.postDelayed(audioNavigationTask, 250L)
+    }
+
     private fun playAudio(index: Int) {
         if (index !in audios.indices) return
         currentAudio = index
@@ -931,6 +952,8 @@ class MediaActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(progressTask)
+        handler.removeCallbacks(audioNavigationTask)
+        pendingAudioIndex = null
         stopEqualizer()
         equalizer?.release()
         equalizer = null
