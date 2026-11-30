@@ -14,7 +14,7 @@
             <LinearLayout android:id="@+id/imagePanel" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:background="#101F33">
                 <ImageView android:id="@+id/imagePreview" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="Seçilen resim"/>
             </LinearLayout>
-            <LinearLayout android:id="@+id/audioPanel" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_horizontal" android:orientation="vertical" android:gravity="center_horizontal" android:padding="6dp" android:background="#101F33" android:visibility="gone">
+            <LinearLayout android:id="@+id/audioPanel" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_horizontal" android:padding="6dp" android:background="#101F33" android:visibility="gone">
             <TextView android:id="@+id/tvNowPlaying" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp" android:text="Bir müzik seçin" android:textColor="#F2F7FF" android:textStyle="bold" android:textSize="15sp" android:gravity="center" android:padding="5dp" android:maxLines="1"/>
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:background="#081522" android:layout_marginTop="5dp" android:padding="6dp">
