@@ -128,7 +128,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         ReminderStore.restore(this)
         appendToChat("VETA AI ASISTAN'a hoş geldiniz!\nSorunuzu yazabilir veya mikrofonla söyleyebilirsiniz. Asistanın adını Ayarlar bölümünden istediğiniz zaman belirleyebilirsiniz. İnternet araması için 'İnternette ara: ...' deyin.\n\n")
         binding.btnSend.setOnClickListener { sendMessage() }
-        binding.btnApiSettings.setOnClickListener { showApiManager() }
+        binding.btnApiSettings.setOnClickListener { showSettingsMenu() }
         findViewById<View>(com.aihub.app.R.id.btnCopyChat).setOnClickListener { copyChat() }
         binding.btnAttach.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
         findViewById<View>(com.aihub.app.R.id.btnFileTools).setOnClickListener {
@@ -139,6 +139,7 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         findViewById<View>(com.aihub.app.R.id.btnAlarmMusic).setOnClickListener { showAlarmSettings() }
         findViewById<View>(com.aihub.app.R.id.btnArchive).setOnClickListener { startActivity(Intent(this, ArchiveActivity::class.java)) }
+        findViewById<View>(com.aihub.app.R.id.btnExit).setOnClickListener { finish() }
         binding.btnVoice.setOnClickListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -697,6 +698,23 @@ class ChatActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 .setNegativeButton("Kapat", null)
                 .show()
         }
+    }
+
+    private fun showSettingsMenu() {
+        val items = arrayOf("API", "ALARM", "ARCHIVE", "AI NAME", "SOHBETİ KOPYALA")
+        AlertDialog.Builder(this)
+            .setTitle("SETTING")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showApiManager()
+                    1 -> showAlarmSettings()
+                    2 -> startActivity(Intent(this, ArchiveActivity::class.java))
+                    3 -> editAssistantName()
+                    4 -> copyChat()
+                }
+            }
+            .setNegativeButton("BACK", null)
+            .show()
     }
 
     private fun getAssistantName(): String =
