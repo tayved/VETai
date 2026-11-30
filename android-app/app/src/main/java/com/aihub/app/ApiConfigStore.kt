@@ -13,6 +13,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 data class TokenBudget(val provider:String,val tokenLimit:Long=0L,val tokensUsed:Long=0L,val renewalDate:String="")
+data class ProviderUsage(val provider:String,val promptTokens:Long=0L,val completionTokens:Long=0L,val totalTokens:Long=0L,val updatedAt:Long=0L)
 
 data class ApiProfile(val id:String,val name:String,val endpoint:String,val model:String,val apiKey:String,val enabled:Boolean=true,val tokenLimit:Long=0L,val tokensUsed:Long=0L,val renewalDate:String="")
 
@@ -20,6 +21,7 @@ object ApiConfigStore {
     private const val PREFS="vt_ai_secure_api"
     private const val DATA="profiles"
     private const val BUDGET_DATA="provider_token_budgets"
+    private const val USAGE_DATA="provider_usage_totals"
     private const val KEY_ALIAS="vt_ai_api_keystore_key"
     private fun key(): SecretKey {
         val ks=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -58,6 +60,27 @@ object ApiConfigStore {
         val arr=JSONArray()
         budgets.forEach { b -> arr.put(JSONObject().apply { put("provider",b.provider);put("tokenLimit",b.tokenLimit);put("tokensUsed",b.tokensUsed);put("renewalDate",b.renewalDate) }) }
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(BUDGET_DATA,encrypt(arr.toString())).apply()
+    }
+
+    fun getUsage(context:Context):List<ProviderUsage> { return try {
+        val raw=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getString(USAGE_DATA,null) ?: return emptyList()
+        val arr=JSONArray(decrypt(raw))
+        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { ProviderUsage(it.optString("provider"),it.optLong("promptTokens"),it.optLong("completionTokens"),it.optLong("totalTokens"),it.optLong("updatedAt")) } }
+    } catch (_:Exception) { emptyList() } }
+    fun addUsage(context:Context,provider:String,prompt:Long,completion:Long,total:Long) {
+        if (provider.isBlank() || total <= 0L) return
+        val all=getUsage(context).toMutableList()
+        val index=all.indexOfFirst { it.provider.equals(provider,true) }
+        val old=if(index>=0) all.removeAt(index) else ProviderUsage(provider)
+        all.add(ProviderUsage(provider,old.promptTokens+prompt.coerceAtLeast(0),old.completionTokens+completion.coerceAtLeast(0),old.totalTokens+total.coerceAtLeast(0),System.currentTimeMillis()))
+        val arr=JSONArray()
+        all.forEach { u -> arr.put(JSONObject().apply { put("provider",u.provider);put("promptTokens",u.promptTokens);put("completionTokens",u.completionTokens);put("totalTokens",u.totalTokens);put("updatedAt",u.updatedAt) }) }
+        context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(USAGE_DATA,encrypt(arr.toString())).apply()
+    }
+    fun resetUsage(context:Context,provider:String) {
+        val arr=JSONArray()
+        getUsage(context).filterNot { it.provider.equals(provider,true) }.forEach { u -> arr.put(JSONObject().apply { put("provider",u.provider);put("promptTokens",u.promptTokens);put("completionTokens",u.completionTokens);put("totalTokens",u.totalTokens);put("updatedAt",u.updatedAt) }) }
+        context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(USAGE_DATA,encrypt(arr.toString())).apply()
     }
     fun toJson(context:Context):JSONArray {
         val arr=JSONArray()
