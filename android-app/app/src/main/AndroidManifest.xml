@@ -32,6 +32,7 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" /></provider>
         <activity android:name=".ui.MediaLibraryActivity" android:exported="false" />
         <activity android:name=".ui.ArchiveActivity" android:exported="false" />
+        <activity android:name=".ui.SettingsActivity" android:exported="false" />
         <service android:name=".reminders.AlarmMusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".reminders.ReminderReceiver" android:exported="false" />
         <receiver android:name=".reminders.ReminderBootReceiver" android:enabled="true" android:exported="false">
