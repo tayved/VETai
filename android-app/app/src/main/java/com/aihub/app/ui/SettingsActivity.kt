@@ -103,7 +103,8 @@ class SettingsActivity : AppCompatActivity() {
                     if (provider.isBlank()) continue
                     val budget = ApiConfigStore.getBudgets(this@SettingsActivity).firstOrNull { it.provider.equals(provider, true) }
                     val total = budget?.tokenLimit ?: 0L
-                    val spent = budget?.tokensUsed ?: 0L
+                    val measured = ApiConfigStore.getUsage(this@SettingsActivity).firstOrNull { it.provider.equals(provider, true) }
+                    val spent = measured?.totalTokens ?: (budget?.tokensUsed ?: 0L)
                     val remaining = if (total > 0L) (total - spent).coerceAtLeast(0L) else -1L
                     val percent = if (total > 0L) ((spent.toDouble() / total) * 100).toInt().coerceIn(0, 100) else 0
                     val card = LinearLayout(this@SettingsActivity).apply {
@@ -249,6 +250,7 @@ class SettingsActivity : AppCompatActivity() {
                     }, LinearLayout.LayoutParams(-1, dp(8)))
                     panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
                 }
+                label("Otomatik ölçüm yalnızca VETA AI üzerinden yapılan ve sağlayıcının token kullanım bilgisi döndürdüğü istekleri kapsar. Sağlayıcı hesabındaki toplam fatura/kredi bilgisi ve yenilenme tarihi için sağlayıcı paneli esas alınır.")
                 loadServerApiCards()
                 label(if (selected == null) "YENİ API PROFİLİ" else "API PROFİLİNİ DÜZENLE")
                 val p = selected
