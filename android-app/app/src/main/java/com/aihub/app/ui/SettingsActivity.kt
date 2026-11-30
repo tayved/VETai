@@ -27,6 +27,19 @@ class SettingsActivity : AppCompatActivity() {
     private var used: EditText? = null
     private var renewal: EditText? = null
     private var enabled: CheckBox? = null
+    private val alarmMusicPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val target = java.io.File(filesDir, "veta_alarm_music.mp3")
+                contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                com.aihub.app.reminders.ReminderStore.setMusicUri(this, android.net.Uri.fromFile(target).toString())
+                Toast.makeText(this, "Alarm müziği kaydedildi.", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Müzik kaydedilemedi: " + e.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -156,9 +169,40 @@ class SettingsActivity : AppCompatActivity() {
             }
             "ALARM" -> {
                 label("ALARM VE HATIRLATICILAR")
-                label("Alarm ayarları bu görüntüleyicide doğrudan düzenlenir.")
-                actionButton("MÜZİK SEÇ") { startActivity(Intent(this, ChatActivity::class.java).putExtra("open_alarm_settings", true)) }
-                label("Kayıtlı hatırlatıcıları yönetmek ve ses seviyesini değiştirmek için üstteki müzik seçimi yerine mevcut alarm yönetim ekranı kullanılabilir.")
+                panel.addView(Button(this).apply { text = "MÜZİK DOSYASI SEÇ"; setOnClickListener { alarmMusicPicker.launch(arrayOf("audio/*")) } })
+                label("ALARM SES SEVİYESİ")
+                val volumeLabel = TextView(this).apply { text = "Ses seviyesi: %" + com.aihub.app.reminders.ReminderStore.getVolume(this@SettingsActivity) }
+                val volume = SeekBar(this).apply { max = 100; progress = com.aihub.app.reminders.ReminderStore.getVolume(this@SettingsActivity) }
+                volume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { volumeLabel.text = "Ses seviyesi: %" + progress }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                })
+                panel.addView(volumeLabel); panel.addView(volume)
+                panel.addView(Button(this).apply { text = "SES SEVİYESİNİ KAYDET"; setOnClickListener {
+                    com.aihub.app.reminders.ReminderStore.setVolume(this@SettingsActivity, volume.progress)
+                    Toast.makeText(this@SettingsActivity, "Ses seviyesi kaydedildi.", Toast.LENGTH_SHORT).show()
+                }})
+                val reminders = com.aihub.app.reminders.ReminderStore.getAll(this)
+                label("KAYITLI HATIRLATICILAR: " + reminders.length())
+                for (i in 0 until reminders.length()) {
+                    val item = reminders.optJSONObject(i) ?: continue
+                    val id = item.optInt("id")
+                    val msg = item.optString("message", "Hatırlatma")
+                    val at = item.optLong("at")
+                    val date = if (at > 0L) java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale("tr","TR")).format(java.util.Date(at)) else "Tarih bilinmiyor"
+                    panel.addView(TextView(this).apply {
+                        text = "⏰ " + date + "\\n" + msg + "   ✕"
+                        textSize = 13f; setTextColor(Color.rgb(45,68,103)); setPadding(dp(8),dp(9),dp(8),dp(9))
+                        setOnClickListener {
+                            com.aihub.app.reminders.ReminderStore.remove(this@SettingsActivity, id)
+                            drawSection()
+                        }
+                    })
+                }
+                panel.addView(Button(this).apply { text = "TÜM HATIRLATICILARI SİL"; setOnClickListener {
+                    com.aihub.app.reminders.ReminderStore.removeAll(this@SettingsActivity); drawSection()
+                }})
             }
             "ARŞİV" -> {
                 val files = com.aihub.app.archive.ArchiveStore.files(this)
