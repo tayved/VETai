@@ -994,6 +994,15 @@ class MediaActivity : AppCompatActivity() {
             retriever.embeddedPicture?.let { bytes -> art = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
             retriever.release()
         } catch (_: Exception) {}
+        try {
+            contentResolver.query(item.uri, arrayOf(MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    cursor.getString(0)?.takeIf { it.isNotBlank() }?.let { title = it }
+                    cursor.getString(1)?.takeIf { it.isNotBlank() }?.let { artist = it }
+                    cursor.getString(2)?.takeIf { it.isNotBlank() }?.let { album = it }
+                }
+            }
+        } catch (_: Exception) {}
         titleView.text = listOf("Parça: $title", artist.takeIf { it.isNotBlank() }?.let { "Sanatçı: $it" }, album.takeIf { it.isNotBlank() }?.let { "Albüm: $it" })
             .filterNotNull().joinToString("\n")
         if (art != null) artistArtwork.setImageBitmap(art)
