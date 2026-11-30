@@ -43,7 +43,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 
 class MediaActivity : AppCompatActivity() {
-    private data class MediaFile(val uri: Uri, val name: String, val duration: Long = 0L)
+    private data class MediaFile(val uri: Uri, val name: String, val duration: Long = 0L, val folderPath: String = "")
     private val images = mutableListOf<MediaFile>()
     private val audios = mutableListOf<MediaFile>()
     private val videos = mutableListOf<MediaFile>()
@@ -51,6 +51,7 @@ class MediaActivity : AppCompatActivity() {
     private var fallbackPlayer: MediaPlayer? = null
     private var fallbackActive = false
     private var currentAudio = -1
+    private var currentImage = -1
     private var currentVideo = -1
     private var currentAudioUri: Uri? = null
     private var selectedAudioDurationMs = 0L
@@ -270,6 +271,8 @@ class MediaActivity : AppCompatActivity() {
                 }
             }
         })
+        findViewById<Button>(R.id.btnImagePrevious).setOnClickListener { navigateImage(-1) }
+        findViewById<Button>(R.id.btnImageNext).setOnClickListener { navigateImage(1) }
         findViewById<Button>(R.id.btnRotateLeft).setOnClickListener { rotateImage(-90f) }
         findViewById<Button>(R.id.btnRotateRight).setOnClickListener { rotateImage(90f) }
         for (band in 0 until 10) {
@@ -653,16 +656,19 @@ class MediaActivity : AppCompatActivity() {
     }
 
     private fun readItems(uri: Uri, target: MutableList<MediaFile>, withDuration: Boolean) {
-        val projection = if (withDuration) arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DURATION)
-            else arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
+        val pathColumn = if (Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
+        val projection = if (withDuration) arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DURATION, pathColumn)
+            else arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, pathColumn)
         contentResolver.query(uri, projection, null, null, MediaStore.MediaColumns.DISPLAY_NAME + " COLLATE NOCASE ASC")?.use { c ->
             val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
             val durCol = c.getColumnIndex(MediaStore.MediaColumns.DURATION)
+            val pathCol = c.getColumnIndex(pathColumn)
             while (c.moveToNext()) {
                 val id = c.getLong(idCol)
+                val folder = if (pathCol >= 0 && !c.isNull(pathCol)) c.getString(pathCol).orEmpty() else ""
                 target.add(MediaFile(Uri.withAppendedPath(uri, id.toString()), c.getString(nameCol) ?: "Medya dosyası",
-                    if (durCol >= 0 && !c.isNull(durCol)) c.getLong(durCol) else 0L))
+                    if (durCol >= 0 && !c.isNull(durCol)) c.getLong(durCol) else 0L, folder))
             }
         }
     }
