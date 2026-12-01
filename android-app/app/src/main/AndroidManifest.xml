@@ -4,6 +4,7 @@
     <application android:allowBackup="false" android:icon="@drawable/vtai_logo"
         android:roundIcon="@drawable/vtai_logo" android:label="VETA APK BUILDER"
         android:supportsRtl="true" android:theme="@style/Theme.AIHub">
+        <activity android:name=".ui.ProjectActivity" android:exported="false" />
         <activity android:name=".ui.ChatActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
