@@ -98,7 +98,7 @@ class ChatActivity : AppCompatActivity() {
                     put("size", bytes.size)
                     put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
                 })
-                val started = ApiClient.chat("APK olarak derle", "auto", JSONArray(), attachments)
+                val started = ApiClient.startApkBuild(zipName, bytes)
                 if (!started.optBoolean("success", true)) {
                     throw IllegalStateException(started.optString("error").ifBlank { started.optString("answer", "GitHub derlemesi başlatılamadı.") })
                 }
@@ -107,21 +107,14 @@ class ChatActivity : AppCompatActivity() {
                     throw IllegalStateException(started.optString("answer").ifBlank { "GitHub derleme numarası alınamadı." })
                 }
                 addMessage("GitHub Actions derlemeyi başlattı. Derleme tamamlanana kadar bu ekranı açık tutabilirsiniz.", false)
-                val completed = ApiClient.waitForBuild(runId, "apk")
-                addMessage(completed.optString("answer").ifBlank { "Derleme tamamlandı." }, false)
-                val files = completed.optJSONArray("files")
-                    ?: throw IllegalStateException("Derleme başarılı görünüyor ancak APK dosyası alınamadı.")
-                var apkShown = false
-                for (i in 0 until files.length()) {
-                    val item = files.optJSONObject(i) ?: continue
-                    val filename = item.optString("filename").ifBlank { "VETA-proje.apk" }
-                    val data = item.optString("data")
-                    if (filename.lowercase(Locale.ROOT).endsWith(".apk") && data.isNotBlank()) {
-                        addApkDownload(filename, data)
-                        apkShown = true
-                    }
+                val completed = ApiClient.waitForApk(runId)
+                val filename = completed.optString("filename").ifBlank { "VETA-proje.apk" }
+                val data = completed.optString("data")
+                if (!filename.endsWith(".apk", true) || data.isBlank()) {
+                    throw IllegalStateException("GitHub çıktısında indirilebilir APK bulunamadı.")
                 }
-                if (!apkShown) throw IllegalStateException("GitHub çıktısında indirilebilir APK bulunamadı.")
+                addMessage(completed.optString("answer").ifBlank { "Derleme tamamlandı." }, false)
+                addApkDownload(filename, data)
                 zipBytes = null
                 zipName = ""
                 binding.tvAttachments.text = "Henüz ZIP dosyası seçilmedi"
