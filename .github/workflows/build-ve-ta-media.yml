@@ -45,12 +45,24 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Fix Media3 extractor factory configuration
+        run: |
+          SERVICE_FILE="$(find "$PROJECT_ROOT" -type f -name PlaybackService.kt -print -quit)"
+          test -n "$SERVICE_FILE"
+          python - "$SERVICE_FILE" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          s = s.replace('        val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)\n', '')
+          s = s.replace('            .setExtractorsFactory(extractors)\n', '')
+          if '            .setExtractorsFactory(extractors)' in s:
+              raise SystemExit('Extractor factory call still present')
+          p.write_text(s)
+          print('Patched:', p)
+          PY
       - name: Build APK and capture diagnostics
         run: |
           cd "$PROJECT_ROOT"
-          echo "===== PlaybackService.kt context ====="
-          SERVICE_FILE="$(find . -type f -name PlaybackService.kt -print -quit)"
-          if [ -n "$SERVICE_FILE" ]; then nl -ba "$SERVICE_FILE" | sed -n '45,85p'; fi
           set -o pipefail
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
@@ -60,6 +72,11 @@ jobs:
             unzip -q gradle-8.10.2-bin.zip
             ./gradle-8.10.2/bin/gradle assembleDebug --no-daemon 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
           fi
+      - name: Package corrected project
+        if: success()
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          zip -qr VetaMedia_fixed.zip "$PROJECT_ROOT"
       - name: Upload build diagnostics and APK
         if: always()
         uses: actions/upload-artifact@v4
@@ -68,5 +85,6 @@ jobs:
           path: |
             build.log
             project/**/build/outputs/apk/**/*.apk
+            VetaMedia_fixed.zip
           if-no-files-found: warn
           retention-days: 7
