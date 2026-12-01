@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
@@ -22,6 +23,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class ChatActivity : AppCompatActivity() {
     private lateinit var binding: ActivityChatBinding
@@ -32,16 +35,130 @@ class ChatActivity : AppCompatActivity() {
         if (uri != null) loadZip(uri)
     }
 
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) createZipFromFolder(uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
         title = "VETA APK BUILDER"
-        addMessage("VETA APK BUILDER'a hoş geldiniz. Android projenizin ZIP dosyasını seçin ve derlemeyi başlatın. Derleme tamamlandığında APK burada indirilebilir olarak görünecek.", false)
+        addMessage("VETA APK BUILDER'a hoş geldiniz. Android projenizin ZIP dosyasını seçip GitHub'da derleyebilir veya telefondaki bir klasörü ZIP dosyasına dönüştürüp İndirilenler'e kaydedebilirsiniz.", false)
         binding.btnAttach.setOnClickListener {
             zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
         }
         binding.btnSend.setOnClickListener { startBuild() }
+        binding.btnZipFolder.setOnClickListener {
+            folderPicker.launch(null)
+        }
+    }
+
+    private fun createZipFromFolder(treeUri: Uri) {
+        binding.btnZipFolder.isEnabled = false
+        binding.btnAttach.isEnabled = false
+        binding.btnSend.isEnabled = false
+        binding.progressBar.visibility = View.VISIBLE
+        addMessage("Klasör sıkıştırılıyor. İşlem bitince ZIP dosyası telefonun İndirilenler klasörüne kaydedilecek; GitHub'a otomatik gönderilmeyecek.", false)
+
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+                    val rootUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId)
+                    val rootName = queryDisplayName(rootUri) ?: "Klasor"
+                    val safeName = rootName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "Klasor" }
+                    val filename = "$safeName.zip"
+                    val outputUri = createDownloadUri(filename)
+                    try {
+                        val output = openDownloadOutput(outputUri)
+                        output.use { raw ->
+                            ZipOutputStream(raw.buffered()).use { zip ->
+                                addFolderToZip(treeUri, rootId, "", zip)
+                            }
+                        }
+                        filename
+                    } catch (e: Exception) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) contentResolver.delete(outputUri, null, null)
+                        throw e
+                    }
+                }
+                addMessage("ZIP dosyası başarıyla oluşturuldu ve İndirilenler klasörüne kaydedildi: $result\nDosya GitHub'a gönderilmedi. İstersen daha sonra ZIP SEÇ düğmesiyle seçip derlemeye gönderebilirsin.", false)
+            } catch (e: Exception) {
+                addMessage("Klasör ZIP yapılamadı: ${e.localizedMessage ?: "Bilinmeyen hata"}", false)
+            } finally {
+                binding.progressBar.visibility = View.GONE
+                binding.btnZipFolder.isEnabled = true
+                binding.btnAttach.isEnabled = true
+                binding.btnSend.isEnabled = zipBytes != null
+            }
+        }
+    }
+
+    private fun addFolderToZip(treeUri: Uri, parentId: String, relativePath: String, zip: ZipOutputStream) {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            while (cursor.moveToNext()) {
+                val childId = cursor.getString(idIndex)
+                val childName = cursor.getString(nameIndex) ?: "dosya"
+                val mime = cursor.getString(mimeIndex)
+                val safeChild = childName.replace("/", "_").ifBlank { "dosya" }
+                val childPath = if (relativePath.isEmpty()) safeChild else "$relativePath/$safeChild"
+                if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    addFolderToZip(treeUri, childId, childPath, zip)
+                } else {
+                    val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+                    contentResolver.openInputStream(documentUri)?.use { input ->
+                        zip.putNextEntry(ZipEntry(childPath))
+                        input.copyTo(zip)
+                        zip.closeEntry()
+                    } ?: throw IllegalStateException("$childName okunamadı.")
+                }
+            }
+        } ?: throw IllegalStateException("Klasör içeriği okunamadı.")
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) return it.getString(0)
+        }
+        return null
+    }
+
+    private fun createDownloadUri(filename: String): Uri {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, filename)
+                put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            return contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("İndirilenler dosyası oluşturulamadı.")
+        }
+        val directory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: throw IllegalStateException("Telefon depolama alanına erişilemiyor.")
+        if (!directory.exists()) directory.mkdirs()
+        val file = directory.resolve(filename)
+        if (file.exists()) file.delete()
+        return Uri.fromFile(file)
+    }
+
+    private fun openDownloadOutput(uri: Uri): java.io.OutputStream {
+        val stream = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            contentResolver.openOutputStream(uri, "w")
+        } else {
+            java.io.FileOutputStream(uri.path!!)
+        } ?: throw IllegalStateException("ZIP dosyası kaydedilemedi.")
+        return stream
     }
 
     private fun loadZip(uri: Uri) {
@@ -84,6 +201,7 @@ class ChatActivity : AppCompatActivity() {
         }
         binding.btnSend.isEnabled = false
         binding.btnAttach.isEnabled = false
+        binding.btnZipFolder.isEnabled = false
         binding.progressBar.visibility = View.VISIBLE
         addMessage("Derleme isteği gönderildi: $zipName", true)
         addMessage("ZIP GitHub'a aktarılıyor. Derleme başlatıldığında sonucu burada takip edeceğim…", false)
@@ -115,6 +233,7 @@ class ChatActivity : AppCompatActivity() {
             } finally {
                 binding.progressBar.visibility = View.GONE
                 binding.btnAttach.isEnabled = true
+                binding.btnZipFolder.isEnabled = true
                 binding.btnSend.isEnabled = zipBytes != null
             }
         }
