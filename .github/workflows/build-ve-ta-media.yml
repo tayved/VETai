@@ -48,6 +48,10 @@ jobs:
       - name: Build APK and capture diagnostics
         run: |
           cd "$PROJECT_ROOT"
+          echo "===== PlaybackService.kt context ====="
+          SERVICE_FILE="$(find . -type f -name PlaybackService.kt -print -quit)"
+          if [ -n "$SERVICE_FILE" ]; then nl -ba "$SERVICE_FILE" | sed -n '45,85p'; fi
+          set -o pipefail
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
             ./gradlew assembleDebug --no-daemon 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
