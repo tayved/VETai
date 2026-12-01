@@ -21,8 +21,6 @@ import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.Locale
 
 class ChatActivity : AppCompatActivity() {
@@ -92,12 +90,6 @@ class ChatActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-                val attachments = JSONArray().put(JSONObject().apply {
-                    put("name", zipName)
-                    put("mimeType", "application/zip")
-                    put("size", bytes.size)
-                    put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
-                })
                 val started = ApiClient.startApkBuild(zipName, bytes)
                 if (!started.optBoolean("success", true)) {
                     throw IllegalStateException(started.optString("error").ifBlank { started.optString("answer", "GitHub derlemesi başlatılamadı.") })
