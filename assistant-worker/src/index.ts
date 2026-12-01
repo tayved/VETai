@@ -1124,6 +1124,8 @@ export default {
           routing: "project-build",
         }, { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
       }
+      return Response.json({ success: false, error: "Bu uygulama yalnızca ZIP dosyalarından Android APK derler." }, { status: 400, headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+
       const wantsEdit = /(?:\bdüzenl(?:e|i)\w*|\bdüzelt\w*|\bdeğiştir\w*|\bgüncelle\w*|\btemizle\w*|\bsil\w*|\bekle\w*|\bbiçimlendir\w*|\bformatla\w*|\byeniden yaz\b|\bkes\b|\bkırp\w*|\bbirleştir\w*|\bböl\w*|\bdöndür\w*|\bçevir\w*|\bboyutlandır\w*|\bsıkıştır\w*|\barka plan\b|\bgürültü\b|\bses düzeyi\b|\baltyazı\b|\bfiltre\w*|\brenk\w*|\bsayfa ekle\b|\bsayfa çıkar\b|\bsayfa ayır\b|\bsayfaları ayır\b|\bsayfaları sırala\b|\bsayfa sıralamasını değiştir\b|\bpdf bilgilerini\b|\bpdf meta verilerini\b|\bdocx olarak\b|\bword formatında\b|\bdosya olarak (?:ver|gönder|oluştur)\b)/i.test(body.message || "");
       // PDF düzenleme isteğinde dosya gerçekten eklenmiş ve PDF türünde olmalı.
       // Dosya yokken sohbet modelinin düzenleme yapılmış gibi yanıt vermesini engelle.
