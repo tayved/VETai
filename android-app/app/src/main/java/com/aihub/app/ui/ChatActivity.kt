@@ -1,6 +1,7 @@
 package com.aihub.app.ui
 
 import android.content.ContentValues
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -51,6 +52,9 @@ class ChatActivity : AppCompatActivity() {
         binding.btnSend.setOnClickListener { startBuild() }
         binding.btnZipFolder.setOnClickListener {
             folderPicker.launch(null)
+        }
+        binding.btnProject.setOnClickListener {
+            startActivity(Intent(this, ProjectActivity::class.java))
         }
     }
 
