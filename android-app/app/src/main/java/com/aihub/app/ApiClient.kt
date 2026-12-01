@@ -136,7 +136,7 @@ object ApiClient {
 
     suspend fun waitForBuild(runId: Long, target: String): JSONObject {
         val expectedExt = if (target.equals("exe", true)) ".exe" else ".apk"
-        repeat(180) {
+        repeat(600) {
             delay(3000)
             val status = JSONObject(get("/build/status/$runId"))
             if (status.optString("status") == "completed") {
@@ -169,7 +169,7 @@ object ApiClient {
                 throw IOException("Derleme arşivinde $expectedExt dosyası bulunamadı.")
             }
         }
-        throw IOException("Derleme 9 dakika içinde tamamlanmadı. GitHub Actions üzerinden durumunu kontrol edebilirsin.")
+        throw IOException("Derleme 30 dakika içinde tamamlanmadı. GitHub Actions üzerinden durumunu kontrol edebilirsin.")
     }
     suspend fun buildProject(sourceUrl: String, target: String, projectPath: String = "", entryFile: String = ""): JSONObject =
         post("/build/dispatch", JSONObject().apply {
