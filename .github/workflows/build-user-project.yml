@@ -1,35 +1,22 @@
-name: Build User Project
-run-name: VT AI build ${{ inputs.release_tag || inputs.target }}
+name: Build User Android APK
+run-name: VETA APK build ${{ inputs.release_tag }}
 
 on:
   workflow_dispatch:
     inputs:
-      source_url:
-        description: "Public ZIP URL or GitHub repository ZIP URL"
-        required: false
-        type: string
-      release_tag:
-        description: "Temporary private release tag for direct attachment builds"
-        required: false
-        type: string
-      asset_name:
-        description: "Private release archive asset name"
-        required: false
-        type: string
       target:
-        description: "Build output"
+        description: Build output
         required: true
         type: choice
         options:
           - apk
-          - exe
-      project_path:
-        description: "Optional folder inside the ZIP (leave empty for project root)"
-        required: false
+      release_tag:
+        description: Temporary private release tag containing the uploaded ZIP
+        required: true
         type: string
-      entry_file:
-        description: "Python entry file for EXE builds (optional, e.g. main.py)"
-        required: false
+      asset_name:
+        description: Project ZIP asset name
+        required: true
         type: string
 
 permissions:
@@ -37,28 +24,17 @@ permissions:
 
 jobs:
   build-apk:
-    if: inputs.target == 'apk'
     runs-on: ubuntu-latest
     steps:
-      - name: Download project archive
+      - name: Download uploaded project ZIP
         env:
-          SOURCE_URL: ${{ inputs.source_url }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           ASSET_NAME: ${{ inputs.asset_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "$RELEASE_TAG" ] && [ -n "$ASSET_NAME" ]; then
-            gh release download "$RELEASE_TAG" --repo tayved/VETai --pattern "$ASSET_NAME" --dir .
-            if [ "$ASSET_NAME" != "project.zip" ]; then mv "$ASSET_NAME" project.zip; fi
-            gh release delete "$RELEASE_TAG" --repo tayved/VETai --cleanup-tag --yes
-          else
-            if [ -z "$SOURCE_URL" ]; then
-              echo "A project ZIP or HTTPS source URL is required."
-              exit 1
-            fi
-            case "$SOURCE_URL" in https://*) ;; *) echo "Only public HTTPS ZIP URLs are accepted."; exit 1 ;; esac
-            curl --fail --location --silent --show-error "$SOURCE_URL" -o project.zip
-          fi
+          gh release download "$RELEASE_TAG" --repo tayved/VETai --pattern "$ASSET_NAME" --dir .
+          if [ "$ASSET_NAME" != "project.zip" ]; then mv "$ASSET_NAME" project.zip; fi
+          gh release delete "$RELEASE_TAG" --repo tayved/VETai --cleanup-tag --yes
           mkdir project
           python - <<'PY'
           import zipfile
@@ -69,39 +45,35 @@ jobs:
                   raise SystemExit("Unsafe ZIP path detected.")
           z.extractall("project")
           PY
-      - name: Select project directory
-        env:
-          PROJECT_PATH: ${{ inputs.project_path }}
+
+      - name: Locate Android project
         run: |
-          if [ -n "$PROJECT_PATH" ]; then
-            ROOT="project/$PROJECT_PATH"
+          ROOT="project"
+          CANDIDATE="$(find project -type f -name gradlew -print -quit)"
+          if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name settings.gradle -print -quit)"; fi
+          if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name settings.gradle.kts -print -quit)"; fi
+          if [ -n "$CANDIDATE" ]; then
+            ROOT="$(dirname "$CANDIDATE")"
           else
-            ROOT="project"
-            # ZIP files often contain one or more enclosing folders.
-            # Prefer the actual Gradle root instead of the extraction directory.
-            CANDIDATE="$(find project -type f -name gradlew -print -quit)"
-            if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name settings.gradle -print -quit)"; fi
-            if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name settings.gradle.kts -print -quit)"; fi
-            if [ -n "$CANDIDATE" ]; then
-              ROOT="$(dirname "$CANDIDATE")"
-            else
-              CANDIDATE="$(find project -type f -name build.gradle -not -path '*/app/*' -print -quit)"
-              if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name build.gradle.kts -not -path '*/app/*' -print -quit)"; fi
-              if [ -n "$CANDIDATE" ]; then ROOT="$(dirname "$CANDIDATE")"; fi
-            fi
+            CANDIDATE="$(find project -type f -name build.gradle -not -path '*/app/*' -print -quit)"
+            if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name build.gradle.kts -not -path '*/app/*' -print -quit)"; fi
+            if [ -n "$CANDIDATE" ]; then ROOT="$(dirname "$CANDIDATE")"; fi
           fi
-          test -d "$ROOT" || { echo "Project folder not found"; exit 1; }
+          test -d "$ROOT" || { echo "Android project folder not found"; exit 1; }
           echo "PROJECT_ROOT=$ROOT" >> "$GITHUB_ENV"
-          echo "Selected Android project root: $ROOT"
-          find "$ROOT" -maxdepth 4 \( -name gradlew -o -name settings.gradle -o -name build.gradle -o -name build.gradle.kts \) -print
+          echo "Android project root: $ROOT"
+          find "$ROOT" -maxdepth 4 \( -name gradlew -o -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts \) -print
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Install Android SDK components
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+
       - name: Build APK
         run: |
           cd "$PROJECT_ROOT"
@@ -113,85 +85,16 @@ jobs:
             unzip -q gradle-8.10.2-bin.zip
             ./gradle-8.10.2/bin/gradle assembleDebug --no-daemon
           else
-            echo "No Gradle Android project found in the selected folder."
+            echo "No Gradle Android project found."
             exit 1
           fi
           mkdir -p "$GITHUB_WORKSPACE/output"
           find . -type f -path "*/build/outputs/apk/*/*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
           test -n "$(find "$GITHUB_WORKSPACE/output" -name '*.apk' -print -quit)"
+
       - uses: actions/upload-artifact@v4
         with:
           name: VT-AI-APK
           path: output/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
-  build-exe:
-    if: inputs.target == 'exe'
-    runs-on: windows-latest
-    steps:
-      - name: Download and extract project
-        shell: pwsh
-        env:
-          SOURCE_URL: ${{ inputs.source_url }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          ASSET_NAME: ${{ inputs.asset_name }}
-          GH_TOKEN: ${{ github.token }}
-          PROJECT_PATH: ${{ inputs.project_path }}
-        run: |
-          if ($env:RELEASE_TAG -and $env:ASSET_NAME) {
-            gh release download $env:RELEASE_TAG --repo tayved/VETai --pattern $env:ASSET_NAME --dir .
-            Move-Item $env:ASSET_NAME project.zip
-            gh release delete $env:RELEASE_TAG --repo tayved/VETai --cleanup-tag --yes
-          } else {
-            $u = [Uri]$env:SOURCE_URL
-            if ($u.Scheme -ne "https") { throw "Only public HTTPS ZIP URLs are accepted." }
-            Invoke-WebRequest -Uri $env:SOURCE_URL -OutFile project.zip
-          }
-          New-Item -ItemType Directory -Force project | Out-Null
-          Expand-Archive -Path project.zip -DestinationPath project
-          $root = if ($env:PROJECT_PATH) { Join-Path "project" $env:PROJECT_PATH } else { "project" }
-          if (!(Test-Path $root -PathType Container)) { throw "Project folder not found." }
-          "PROJECT_ROOT=$((Resolve-Path $root).Path)" | Out-File -FilePath $env:GITHUB_ENV -Append
-      - name: Build .NET EXE when a project file exists
-        shell: pwsh
-        run: |
-          $root = $env:PROJECT_ROOT
-          $proj = Get-ChildItem $root -Recurse -Filter *.csproj | Select-Object -First 1
-          if ($proj) {
-            dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o "$env:GITHUB_WORKSPACE\output"
-            "BUILD_KIND=dotnet" | Out-File -FilePath $env:GITHUB_ENV -Append
-          } else {
-            "BUILD_KIND=python" | Out-File -FilePath $env:GITHUB_ENV -Append
-          }
-      - name: Build Python EXE when no .NET project exists
-        if: env.BUILD_KIND == 'python'
-        shell: pwsh
-        env:
-          ENTRY_FILE: ${{ inputs.entry_file }}
-        run: |
-          $root = $env:PROJECT_ROOT
-          $entry = $env:ENTRY_FILE
-          if (!$entry) {
-            $candidate = Get-ChildItem $root -Recurse -Filter *.py | Where-Object { $_.Name -notin @("__init__.py", "setup.py") } | Select-Object -First 1
-            if (!$candidate) { throw "No .NET project or Python entry file was found." }
-            $entry = $candidate.FullName
-          } elseif (!(Test-Path (Join-Path $root $entry))) {
-            throw "Python entry file not found: $entry"
-          } else {
-            $entry = (Resolve-Path (Join-Path $root $entry)).Path
-          }
-          python -m pip install --upgrade pip pyinstaller
-          if (Test-Path (Join-Path $root "requirements.txt")) { python -m pip install -r (Join-Path $root "requirements.txt") }
-          New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\output" | Out-Null
-          python -m PyInstaller --noconfirm --clean --onefile --distpath "$env:GITHUB_WORKSPACE\output" $entry
-      - name: Verify EXE output
-        shell: pwsh
-        run: |
-          if (!(Test-Path "$env:GITHUB_WORKSPACE\output\*.exe")) { throw "Build completed without an EXE file." }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: VT-AI-EXE
-          path: output/*.exe
           if-no-files-found: error
           retention-days: 7
