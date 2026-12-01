@@ -264,8 +264,8 @@ class ChatActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     try {
                         val bytes = Base64.decode(encoded, Base64.DEFAULT)
-                        withContext(Dispatchers.IO) { saveApk(filename, bytes) }
-                        addMessage("APK telefonunuzun İndirilenler klasörüne kaydedildi: $filename", false)
+                        val savedLocation = withContext(Dispatchers.IO) { saveApk(filename, bytes) }
+                        addMessage("APK kaydı doğrulandı. Konum: $savedLocation\nDosya boyutu: ${bytes.size} bayt", false)
                     } catch (e: Exception) {
                         addMessage("APK kaydedilemedi: ${e.localizedMessage ?: "Bilinmeyen hata"}", false)
                     } finally {
@@ -278,7 +278,7 @@ class ChatActivity : AppCompatActivity() {
         addBubble(card, false)
     }
 
-    private fun saveApk(filename: String, bytes: ByteArray) {
+    private fun saveApk(filename: String, bytes: ByteArray): String {
         if (bytes.isEmpty()) throw IllegalStateException("APK dosyası boş.")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
@@ -288,13 +288,32 @@ class ChatActivity : AppCompatActivity() {
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("İndirme dosyası oluşturulamadı.")
+                ?: throw IllegalStateException("İndirilenler alanında dosya kaydı açılamadı.")
             try {
-                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    ?: throw IllegalStateException("APK kaydedilemedi.")
-                contentResolver.update(uri, ContentValues().apply {
+                contentResolver.openOutputStream(uri, "w")?.use { output ->
+                    output.write(bytes)
+                    output.flush()
+                } ?: throw IllegalStateException("APK verisi dosyaya yazılamadı.")
+                val updated = contentResolver.update(uri, ContentValues().apply {
                     put(MediaStore.Downloads.IS_PENDING, 0)
                 }, null, null)
+                if (updated <= 0) throw IllegalStateException("APK kaydı tamamlanamadı; dosya yayımlanamadı.")
+
+                val projection = arrayOf(
+                    MediaStore.MediaColumns.DISPLAY_NAME,
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    MediaStore.MediaColumns.SIZE
+                )
+                val verified = contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                    if (!cursor.moveToFirst()) null else {
+                        val name = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME))
+                        val path = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH))
+                        val size = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE))
+                        if (size != bytes.size.toLong()) null else "$path$name"
+                    }
+                }
+                verified ?: throw IllegalStateException("Dosya İndirilenler'e yazıldı olarak doğrulanamadı. Lütfen yeniden deneyin.")
+                return verified
             } catch (e: Exception) {
                 contentResolver.delete(uri, null, null)
                 throw e
@@ -302,8 +321,15 @@ class ChatActivity : AppCompatActivity() {
         } else {
             val directory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
                 ?: throw IllegalStateException("İndirme klasörüne erişilemiyor.")
-            if (!directory.exists()) directory.mkdirs()
-            directory.resolve(filename).writeBytes(bytes)
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw IllegalStateException("İndirme klasörü oluşturulamadı.")
+            }
+            val file = directory.resolve(filename)
+            file.writeBytes(bytes)
+            if (!file.exists() || file.length() != bytes.size.toLong()) {
+                throw IllegalStateException("APK dosyasının kaydı doğrulanamadı.")
+            }
+            return file.absolutePath
         }
     }
 
