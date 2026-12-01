@@ -77,6 +77,11 @@ class ChatActivity : AppCompatActivity() {
                                 addFolderToZip(treeUri, rootId, "", zip)
                             }
                         }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            contentResolver.update(outputUri, ContentValues().apply {
+                                put(MediaStore.Downloads.IS_PENDING, 0)
+                            }, null, null)
+                        }
                         filename
                     } catch (e: Exception) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) contentResolver.delete(outputUri, null, null)
