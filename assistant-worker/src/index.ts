@@ -688,7 +688,7 @@ async function githubApi(env: Env, path: string, init: RequestInit = {}): Promis
   });
 }
 
-async function startGitHubBuild(env: Env, files: OriginalAttachment[], target: "apk" | "exe"): Promise<{ workflowUrl: string; tag: string; runId: number | null }> {
+async function startGitHubBuild(env: Env, files: OriginalAttachment[], target: "apk"): Promise<{ workflowUrl: string; tag: string; runId: number }> {
   if (!env.GITHUB_ACTIONS_TOKEN) throw new Error("GitHub derleme bağlantısı yapılandırılmamış. Worker secret GITHUB_ACTIONS_TOKEN eksik.");
   if (!files.length) throw new Error("Derlenecek proje dosyası eklenmemiş.");
   const zip = new JSZip();
@@ -747,7 +747,7 @@ async function startGitHubBuild(env: Env, files: OriginalAttachment[], target: "
     if (dispatch.status !== 204) throw new Error("GitHub derleme işi başlatılamadı (HTTP " + dispatch.status + "): " + (await dispatch.text()).slice(0, 400));
     let runId: number | null = null;
     let runUrl = "https://github.com/tayved/VETai/actions/workflows/build-user-project.yml";
-    for (let attempt = 0; attempt < 8 && !runId; attempt++) {
+    for (let attempt = 0; attempt < 20 && !runId; attempt++) {
       if (attempt) await new Promise(resolve => setTimeout(resolve, 1000));
       const runsResponse = await githubApi(env, "/repos/tayved/VETai/actions/runs?per_page=20&event=workflow_dispatch");
       if (!runsResponse.ok) continue;
@@ -755,6 +755,7 @@ async function startGitHubBuild(env: Env, files: OriginalAttachment[], target: "
       const match = (runsData.workflow_runs || []).find((run: any) => String(run.display_title || "").includes(tag));
       if (match) { runId = Number(match.id); runUrl = String(match.html_url || runUrl); }
     }
+    if (!runId) throw new Error("GitHub derleme işi gönderildi ancak derleme numarası alınamadı. Biraz sonra tekrar deneyin.");
     return { workflowUrl: runUrl, tag, runId };
   } catch (error) {
     await githubApi(env, "/repos/tayved/VETai/releases/" + releaseData.id, { method: "DELETE" }).catch(() => {});
@@ -1106,17 +1107,17 @@ export default {
       const parsedFiles = await extractAttachments(Array.isArray(body.attachments) ? body.attachments : []);
       message += parsedFiles.text;
       const media = parsedFiles.media;
-      const buildTarget = /\b(exe|windows uygulaması|windows programı)\b/.test((body.message || "").toLocaleLowerCase("tr-TR")) ? "exe" : "apk";
+      const buildTarget = "apk" as const;
       const wantsBuild = /(?:\bderle\w*|\bbuild\w*|\bapk\b|\bexe\b)/i.test(body.message || "");
       if (wantsBuild) {
-        if (!parsedFiles.originals.length) {
-          return Response.json({ success: false, error: "Derleme için lütfen proje dosyalarını sohbete ekleyin. En fazla 10 dosya ve toplam 30 MB desteklenir." }, { status: 400, headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+        if (parsedFiles.originals.length !== 1 || parsedFiles.originals[0].ext !== "zip") {
+          return Response.json({ success: false, error: "Yalnızca tek bir ZIP proje dosyası yükleyebilirsiniz." }, { status: 400, headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
         }
         const result = await startGitHubBuild(env, parsedFiles.originals, buildTarget);
         return Response.json({
           success: true,
           provider: "GitHub Actions",
-          answer: "Proje dosyalarını özel GitHub deposuna geçici arşiv olarak aktardım. " + (buildTarget === "apk" ? "Android APK" : "Windows EXE") + " derlemesi başlatıldı. İlerlemeyi GitHub Actions sayfasından takip edebilirsin.",
+          answer: "ZIP projesi GitHub'a aktarıldı. Android APK derlemesi başlatıldı.",
           workflowUrl: result.workflowUrl,
           buildTag: result.tag,
           buildRunId: result.runId,
