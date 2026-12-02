@@ -50,3 +50,15 @@ jobs:
           name: ai-hub-apk
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Package source project
+        run: |
+          zip -r VETA_APK_BUILDER_SOURCE.zip android-app .github/workflows/build-apk.yml \
+            -x 'android-app/.gradle/*' 'android-app/**/build/*'
+
+      - name: Upload source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: veta-apk-builder-source
+          path: VETA_APK_BUILDER_SOURCE.zip
+          retention-days: 30
