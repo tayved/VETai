@@ -56,6 +56,9 @@ class ChatActivity : AppCompatActivity() {
         binding.btnProject.setOnClickListener {
             startActivity(Intent(this, ProjectActivity::class.java))
         }
+        binding.btnArchive.setOnClickListener {
+            startActivity(Intent(this, ArchiveActivity::class.java))
+        }
     }
 
     private fun createZipFromFolder(treeUri: Uri) {
@@ -92,6 +95,7 @@ class ChatActivity : AppCompatActivity() {
                         throw e
                     }
                 }
+                ArchiveStore.add(this@ChatActivity, "İşlem", "Klasör ZIP olarak oluşturuldu ve İndirilenler'e kaydedildi", result)
                 addMessage("ZIP dosyası başarıyla oluşturuldu ve İndirilenler klasörüne kaydedildi: $result\nDosya GitHub'a gönderilmedi. İstersen daha sonra ZIP SEÇ düğmesiyle seçip derlemeye gönderebilirsin.", false)
             } catch (e: Exception) {
                 addMessage("Klasör ZIP yapılamadı: ${e.localizedMessage ?: "Bilinmeyen hata"}", false)
@@ -192,6 +196,9 @@ class ChatActivity : AppCompatActivity() {
                 }
                 zipName = name
                 zipBytes = bytes
+                withContext(Dispatchers.IO) {
+                    ArchiveStore.saveFile(this@ChatActivity, "Yüklenen", name, bytes, "Projeye yüklenen ZIP dosyası")
+                }
                 binding.tvAttachments.text = "🗜  $name  •  " + String.format(Locale.getDefault(), "%.1f MB", bytes.size / 1024.0 / 1024.0)
                 addMessage("Proje ZIP dosyası eklendi: $name\nDerlemeyi başlatmaya hazırsınız.", true)
                 binding.btnSend.isEnabled = true
@@ -212,6 +219,7 @@ class ChatActivity : AppCompatActivity() {
         binding.btnAttach.isEnabled = false
         binding.btnZipFolder.isEnabled = false
         binding.progressBar.visibility = View.VISIBLE
+        ArchiveStore.add(this, "İşlem", "GitHub derlemesi başlatıldı", zipName)
         addMessage("Derleme isteği gönderildi: $zipName", true)
         addMessage("ZIP GitHub'a aktarılıyor. Derleme başlatıldığında sonucu burada takip edeceğim…", false)
 
@@ -232,12 +240,18 @@ class ChatActivity : AppCompatActivity() {
                 if (!filename.endsWith(".apk", true) || data.isBlank()) {
                     throw IllegalStateException("GitHub çıktısında indirilebilir APK bulunamadı.")
                 }
+                val apkBytes = Base64.decode(data, Base64.DEFAULT)
+                withContext(Dispatchers.IO) {
+                    ArchiveStore.saveFile(this@ChatActivity, "Alınan", filename, apkBytes, "GitHub derlemesi başarılı; APK arşive kaydedildi")
+                }
+                ArchiveStore.add(this@ChatActivity, "İşlem", "Derleme başarıyla tamamlandı", filename)
                 addMessage(completed.optString("answer").ifBlank { "Derleme tamamlandı." }, false)
                 addApkDownload(filename, data)
                 zipBytes = null
                 zipName = ""
                 binding.tvAttachments.text = "Henüz ZIP dosyası seçilmedi"
             } catch (e: Exception) {
+                ArchiveStore.add(this@ChatActivity, "Hata", "Derleme başarısız: ${e.localizedMessage ?: "Bilinmeyen hata"}", zipName)
                 addMessage("Derleme tamamlanamadı: ${e.localizedMessage ?: "Bilinmeyen hata"}", false)
             } finally {
                 binding.progressBar.visibility = View.GONE
@@ -269,6 +283,7 @@ class ChatActivity : AppCompatActivity() {
                     try {
                         val bytes = Base64.decode(encoded, Base64.DEFAULT)
                         val savedLocation = withContext(Dispatchers.IO) { saveApk(filename, bytes) }
+                        ArchiveStore.add(this@ChatActivity, "İşlem", "APK indirilenler klasörüne kaydedildi", filename)
                         addMessage("APK kaydı doğrulandı. Konum: $savedLocation\nDosya boyutu: ${bytes.size} bayt", false)
                     } catch (e: Exception) {
                         addMessage("APK kaydedilemedi: ${e.localizedMessage ?: "Bilinmeyen hata"}", false)
