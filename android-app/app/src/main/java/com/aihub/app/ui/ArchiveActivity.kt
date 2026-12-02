@@ -41,7 +41,7 @@ class ArchiveActivity : AppCompatActivity() {
         root.addView(heading)
         search = EditText(this).apply {
             hint = "Dosya adı veya işlem ara"
-            singleLine = true
+            setSingleLine(true)
             setTextColor(0xFF18324D.toInt())
             setBackgroundColor(android.graphics.Color.WHITE)
             setPadding(dp(12), 0, dp(12), 0)
