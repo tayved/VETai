@@ -5,6 +5,16 @@
         android:roundIcon="@drawable/vtai_logo" android:label="VETA APK BUILDER"
         android:supportsRtl="true" android:theme="@style/Theme.AIHub">
         <activity android:name=".ui.ProjectActivity" android:exported="false" />
+        <activity android:name=".ui.ArchiveActivity" android:exported="false" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <activity android:name=".ui.ChatActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

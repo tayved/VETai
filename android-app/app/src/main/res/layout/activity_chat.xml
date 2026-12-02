@@ -26,8 +26,12 @@
             app:backgroundTint="#F5E2C8" app:cornerRadius="12dp" />
         <com.google.android.material.button.MaterialButton android:id="@+id/btnProject"
             android:layout_width="0dp" android:layout_height="54dp" android:layout_weight="1"
-            android:layout_marginStart="8dp" android:text="PROJE" android:textSize="14sp"
+            android:layout_marginStart="6dp" android:text="PROJE" android:textSize="12sp"
             android:textColor="#18324D" app:backgroundTint="#DCD5F5" app:cornerRadius="12dp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnArchive"
+            android:layout_width="0dp" android:layout_height="54dp" android:layout_weight="1"
+            android:layout_marginStart="6dp" android:text="ARŞİV" android:textSize="12sp"
+            android:textColor="#18324D" app:backgroundTint="#D5E9E3" app:cornerRadius="12dp" />
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:layout_marginTop="6dp">
