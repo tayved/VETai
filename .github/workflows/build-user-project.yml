@@ -1,3 +1,4 @@
+
 name: Build User Android APK
 run-name: VETA APK build ${{ inputs.release_tag }}
 
@@ -11,11 +12,11 @@ on:
         options:
           - apk
       release_tag:
-        description: Temporary private release tag containing the uploaded ZIP
+        description: Temporary private release tag containing uploaded ZIP
         required: true
         type: string
       asset_name:
-        description: Project ZIP asset name
+        description: Project ZIP file name
         required: true
         type: string
 
@@ -25,6 +26,7 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+
     steps:
       - name: Download uploaded project ZIP
         env:
@@ -34,32 +36,50 @@ jobs:
         run: |
           gh release download "$RELEASE_TAG" --repo tayved/VETai --pattern "$ASSET_NAME" --dir .
           if [ "$ASSET_NAME" != "project.zip" ]; then mv "$ASSET_NAME" project.zip; fi
+
           gh release delete "$RELEASE_TAG" --repo tayved/VETai --cleanup-tag --yes
-          mkdir project
-          python - <<'PY'
+
+          mkdir -p project
+
+          python3 - <<'PY'
           import zipfile
-          z = zipfile.ZipFile("project.zip")
-          for n in z.namelist():
-              p = n.replace("\\", "/")
-              if p.startswith("/") or any(x == ".." for x in p.split("/")):
-                  raise SystemExit("Unsafe ZIP path detected.")
-          z.extractall("project")
+
+          with zipfile.ZipFile("project.zip") as z:
+              for n in z.namelist():
+                  p = n.replace("\\", "/")
+                  if p.startswith("/") or any(x == ".." for x in p.split("/")):
+                      raise SystemExit("Unsafe ZIP path detected.")
+              z.extractall("project")
           PY
 
       - name: Locate Android project
+        shell: bash
         run: |
           ROOT="project"
           CANDIDATE="$(find project -type f -name gradlew -print -quit)"
-          if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name settings.gradle -print -quit)"; fi
-          if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name settings.gradle.kts -print -quit)"; fi
+
+          if [ -z "$CANDIDATE" ]; then
+            CANDIDATE="$(find project -type f -name settings.gradle -print -quit)"
+          fi
+
+          if [ -z "$CANDIDATE" ]; then
+            CANDIDATE="$(find project -type f -name settings.gradle.kts -print -quit)"
+          fi
+
           if [ -n "$CANDIDATE" ]; then
             ROOT="$(dirname "$CANDIDATE")"
           else
             CANDIDATE="$(find project -type f -name build.gradle -not -path '*/app/*' -print -quit)"
-            if [ -z "$CANDIDATE" ]; then CANDIDATE="$(find project -type f -name build.gradle.kts -not -path '*/app/*' -print -quit)"; fi
-            if [ -n "$CANDIDATE" ]; then ROOT="$(dirname "$CANDIDATE")"; fi
+            if [ -z "$CANDIDATE" ]; then
+              CANDIDATE="$(find project -type f -name build.gradle.kts -not -path '*/app/*' -print -quit)"
+            fi
+            if [ -n "$CANDIDATE" ]; then
+              ROOT="$(dirname "$CANDIDATE")"
+            fi
           fi
+
           test -d "$ROOT" || { echo "Android project folder not found"; exit 1; }
+
           echo "PROJECT_ROOT=$ROOT" >> "$GITHUB_ENV"
           echo "Android project root: $ROOT"
           find "$ROOT" -maxdepth 4 \( -name gradlew -o -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts \) -print
@@ -75,21 +95,56 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build APK
+        shell: bash
         run: |
           cd "$PROJECT_ROOT"
+
+          echo "===== MANIFEST DOSYASI ====="
+          find . -name AndroidManifest.xml -print
+
+          MANIFEST="app/src/main/AndroidManifest.xml"
+
+          if [ ! -f "$MANIFEST" ]; then
+            echo "Manifest file not found: $MANIFEST"
+            exit 1
+          fi
+
+          cat -A "$MANIFEST"
+
+          echo "===== XML SYNTAX CHECK ====="
+
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          path = "app/src/main/AndroidManifest.xml"
+
+          try:
+              ET.parse(path)
+              print("XML OK")
+          except ET.ParseError as e:
+              print("XML ERROR:", e)
+              raise
+          PY
+
+          echo "===== GRADLE BUILD ====="
+
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --no-daemon --stacktrace
           elif [ -f ./build.gradle ] || [ -f ./build.gradle.kts ]; then
             wget -q https://services.gradle.org/distributions/gradle-8.10.2-bin.zip
             unzip -q gradle-8.10.2-bin.zip
-            ./gradle-8.10.2/bin/gradle assembleDebug --no-daemon
+            ./gradle-8.10.2/bin/gradle assembleDebug --no-daemon --stacktrace
           else
             echo "No Gradle Android project found."
             exit 1
           fi
+
           mkdir -p "$GITHUB_WORKSPACE/output"
-          find . -type f -path "*/build/outputs/apk/*/*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
+
+          find . -type f -path "*/build/outputs/apk/*/*.apk" \
+            -exec cp {} "$GITHUB_WORKSPACE/output/" \;
+
           test -n "$(find "$GITHUB_WORKSPACE/output" -name '*.apk' -print -quit)"
 
       - uses: actions/upload-artifact@v4
