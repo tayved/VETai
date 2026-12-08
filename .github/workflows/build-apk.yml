@@ -73,6 +73,12 @@ jobs:
         run: |
             mkdir -p project/app
             echo "$GOOGLE_SERVICES_JSON" > project/app/google-services.json
+            echo "PWD: $(pwd)"
+            echo "Files:"
+            find . -name google-services.json
+            echo "Gradle files:"
+            find . -name gradlew
+            find . -name build.gradle.kts
             
       - name: Build Debug APK
         working-directory: android-app
