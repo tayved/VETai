@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "135063667950",
+    "firebase_url": "https://veta-transfer-default-rtdb.firebaseio.com",
+    "project_id": "veta-transfer",
+    "storage_bucket": "veta-transfer.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:135063667950:android:828e756396ac9af0c71fff",
+        "android_client_info": {
+          "package_name": "veta.transfer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBcUVVVqZdVff5mnJRMF1YFvqYZkN9jRmE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
