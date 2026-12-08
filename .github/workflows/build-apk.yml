@@ -66,7 +66,14 @@ jobs:
           find . -name "gradlew" -print
           echo "SEARCHING build.gradle.kts:"
           find . -name "build.gradle.kts" -print
-
+          
+      - name: Create google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+            mkdir -p project/app
+            echo "$GOOGLE_SERVICES_JSON" > project/app/google-services.json
+            
       - name: Build Debug APK
         working-directory: android-app
         run: ./gradlew assembleDebug --no-daemon
