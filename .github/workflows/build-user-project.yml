@@ -98,8 +98,8 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          mkdir -p project/app
-          echo "$GOOGLE_SERVICES_JSON" > project/app/google-services.json
+          mkdir -p android-app/app
+          echo "$GOOGLE_SERVICES_JSON" > android-app/app/google-services.json
           
       - name: Build APK
         shell: bash
