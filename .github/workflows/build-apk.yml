@@ -54,6 +54,19 @@ jobs:
           mkdir -p android-app/app
           echo "$GOOGLE_SERVICES_JSON" > android-app/app/google-services.json
 
+      - name: Debug project structure
+        run: |
+          echo "CURRENT DIRECTORY:"
+          pwd
+          echo "ROOT FILES:"
+          ls -la
+          echo "SEARCHING google-services.json:"
+          find . -name "google-services.json" -print
+          echo "SEARCHING gradlew:"
+          find . -name "gradlew" -print
+          echo "SEARCHING build.gradle.kts:"
+          find . -name "build.gradle.kts" -print
+
       - name: Build Debug APK
         working-directory: android-app
         run: ./gradlew assembleDebug --no-daemon
